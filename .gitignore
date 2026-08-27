@@ -1,0 +1,46 @@
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+
+# Project data and logs
+database/cyber_ai.db
+database/network_dataset.csv
+logs/security.log
+logs/*.log
+
+# Coverage and reports
+.coverage
+htmlcov/
+coverage.xml
+
+# Build artifacts
+build/
+dist/
+
+# IDE settings
+.vscode/
+.idea/
+
+# macOS
+.DS_Store
+
+# Temporary files
+*.tmp
+*.bak
+*.swp

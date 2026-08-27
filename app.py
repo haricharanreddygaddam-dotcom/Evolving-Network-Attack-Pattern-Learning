@@ -1,0 +1,1228 @@
+from pathlib import Path
+from datetime import datetime
+
+from flask import Flask, render_template, request, jsonify
+from flask_socketio import SocketIO
+
+from services.socket_service import initialize_socket
+from capture.packet_capture import start_capture
+
+
+# ============================================================
+# PROJECT PATHS
+# ============================================================
+
+BASE_DIR = Path(__file__).resolve().parent
+
+DASHBOARD_DIR = BASE_DIR / "dashboard"
+TEMPLATE_DIR = DASHBOARD_DIR / "templates"
+STATIC_DIR = DASHBOARD_DIR / "static"
+
+
+# ============================================================
+# DASHBOARD PATH CHECK
+# ============================================================
+
+print("\n" + "=" * 70)
+print("🛡️ CYBER AI DASHBOARD PATH CHECK")
+print("=" * 70)
+
+print("Project directory :", BASE_DIR)
+print("Dashboard         :", DASHBOARD_DIR)
+print("Templates         :", TEMPLATE_DIR)
+print("Static            :", STATIC_DIR)
+
+print(
+    "index.html exists :",
+    (TEMPLATE_DIR / "index.html").exists()
+)
+
+print(
+    "style.css exists  :",
+    (STATIC_DIR / "css" / "style.css").exists()
+)
+
+print(
+    "dashboard.js      :",
+    (STATIC_DIR / "js" / "dashboard.js").exists()
+)
+
+print(
+    "app.js             :",
+    (STATIC_DIR / "js" / "app.js").exists()
+)
+
+print("=" * 70)
+
+
+# ============================================================
+# FLASK APPLICATION
+# ============================================================
+
+app = Flask(
+    __name__,
+    template_folder=str(TEMPLATE_DIR),
+    static_folder=str(STATIC_DIR)
+)
+
+app.config["SECRET_KEY"] = "cyber-ai"
+
+
+# ============================================================
+# SOCKET.IO
+# ============================================================
+
+socketio = SocketIO(
+    app,
+    cors_allowed_origins="*",
+    async_mode="threading",
+    logger=True,
+    engineio_logger=True
+)
+
+initialize_socket(socketio)
+
+
+# ============================================================
+# DASHBOARD COUNTERS
+# ============================================================
+
+packet_count = 0
+threat_count = 0
+neutralized = 0
+
+
+# ============================================================
+# UTILITY FUNCTIONS
+# ============================================================
+
+def safe_number(value, default=0):
+    """
+    Safely convert a value to a number.
+    """
+
+    if value is None:
+        return default
+
+    try:
+        return float(value)
+
+    except (
+        TypeError,
+        ValueError
+    ):
+        return default
+
+
+def normalize_confidence(value):
+    """
+    Normalize AI confidence.
+
+    Supports:
+
+        0.96  -> 96
+        96    -> 96
+        "96%" -> 96
+    """
+
+    if value is None:
+        return 0
+
+    if isinstance(value, str):
+
+        value = value.strip()
+
+        if value.endswith("%"):
+
+            value = value[:-1]
+
+    try:
+
+        confidence = float(value)
+
+    except (
+        TypeError,
+        ValueError
+    ):
+
+        return 0
+
+    # Model probability
+    if 0 <= confidence <= 1:
+
+        confidence *= 100
+
+    return round(
+        max(
+            0,
+            min(
+                100,
+                confidence
+            )
+        ),
+        2
+    )
+
+
+def normalize_packet(event):
+    """
+    Build one consistent packet structure.
+
+    Supports both:
+
+        event["packet"]
+
+    and flat event fields:
+
+        src_ip
+        dst_ip
+        protocol
+        src_port
+        dst_port
+        packet_size
+    """
+
+    packet = event.get(
+        "packet"
+    )
+
+    if not isinstance(
+        packet,
+        dict
+    ):
+
+        packet = {}
+
+
+    return {
+
+        "src_ip": packet.get(
+            "src_ip",
+            event.get(
+                "src_ip",
+                event.get(
+                    "source_ip",
+                    event.get(
+                        "ip",
+                        "-"
+                    )
+                )
+            )
+        ),
+
+        "dst_ip": packet.get(
+            "dst_ip",
+            event.get(
+                "dst_ip",
+                event.get(
+                    "destination_ip",
+                    "-"
+                )
+            )
+        ),
+
+        "src_port": packet.get(
+            "src_port",
+            event.get(
+                "src_port",
+                event.get(
+                    "source_port",
+                    0
+                )
+            )
+        ),
+
+        "dst_port": packet.get(
+            "dst_port",
+            event.get(
+                "dst_port",
+                event.get(
+                    "destination_port",
+                    0
+                )
+            )
+        ),
+
+        "protocol": packet.get(
+            "protocol",
+            event.get(
+                "protocol",
+                "-"
+            )
+        ),
+
+        "packet_size": packet.get(
+            "packet_size",
+            event.get(
+                "packet_size",
+                event.get(
+                    "size",
+                    0
+                )
+            )
+        ),
+
+        "flags": packet.get(
+            "flags",
+            event.get(
+                "flags",
+                {}
+            )
+        )
+
+    }
+
+
+def normalize_netflow(event):
+    """
+    Normalize NetFlow / behavioral features.
+    """
+
+    flow = event.get(
+        "netflow"
+    )
+
+    if not isinstance(
+        flow,
+        dict
+    ):
+
+        flow = event.get(
+            "features",
+            {}
+        )
+
+    if not isinstance(
+        flow,
+        dict
+    ):
+
+        flow = {}
+
+
+    packet = normalize_packet(
+        event
+    )
+
+
+    packet_size = safe_number(
+        packet.get(
+            "packet_size",
+            0
+        )
+    )
+
+
+    packet_count_value = flow.get(
+        "packet_count",
+        flow.get(
+            "packets",
+            1
+        )
+    )
+
+
+    total_bytes = flow.get(
+        "total_bytes",
+        flow.get(
+            "bytes",
+            packet_size
+        )
+    )
+
+
+    duration = flow.get(
+        "duration",
+        1
+    )
+
+
+    duration_number = safe_number(
+        duration,
+        1
+    )
+
+
+    if duration_number <= 0:
+
+        duration_number = 1
+
+
+    packets_number = safe_number(
+        packet_count_value,
+        1
+    )
+
+
+    bytes_number = safe_number(
+        total_bytes,
+        packet_size
+    )
+
+
+    pps = flow.get(
+        "packets_per_second",
+        flow.get(
+            "pps",
+            packets_number / duration_number
+        )
+    )
+
+
+    bps = flow.get(
+        "bytes_per_second",
+        flow.get(
+            "bps",
+            bytes_number / duration_number
+        )
+    )
+
+
+    return {
+
+        "packet_count": packet_count_value,
+
+        "packets_per_second": round(
+            safe_number(
+                pps
+            ),
+            2
+        ),
+
+        "duration": round(
+            duration_number,
+            2
+        ),
+
+        "bytes_per_second": round(
+            safe_number(
+                bps
+            ),
+            2
+        ),
+
+        "total_bytes": bytes_number,
+
+        "flow_count": flow.get(
+            "flow_count",
+            1
+        )
+
+    }
+
+
+def normalize_guardian(event, action, risk_score, reason):
+    """
+    Normalize Guardian Bot information.
+    """
+
+    guardian = event.get(
+        "guardian",
+        {}
+    )
+
+    if not isinstance(
+        guardian,
+        dict
+    ):
+
+        guardian = {}
+
+
+    return {
+
+        "prediction": guardian.get(
+            "prediction",
+            event.get(
+                "prediction",
+                event.get(
+                    "attack",
+                    "UNKNOWN"
+                )
+            )
+        ),
+
+        "confidence": normalize_confidence(
+            guardian.get(
+                "confidence",
+                event.get(
+                    "confidence",
+                    0
+                )
+            )
+        ),
+
+        "risk_score": guardian.get(
+            "risk_score",
+            risk_score
+        ),
+
+        "action": guardian.get(
+            "action",
+            action
+        ),
+
+        "reason": guardian.get(
+            "reason",
+            reason
+        )
+
+    }
+
+
+def normalize_intelligence(event):
+    """
+    Normalize Threat Intelligence information.
+    """
+
+    intel = event.get(
+        "intel",
+        event.get(
+            "threat_intelligence",
+            {}
+        )
+    )
+
+    if not isinstance(
+        intel,
+        dict
+    ):
+
+        intel = {}
+
+
+    return {
+
+        "reputation": intel.get(
+            "reputation",
+            "UNKNOWN"
+        ),
+
+        "known_threat": intel.get(
+            "known_threat",
+            False
+        ),
+
+        "country": intel.get(
+            "country",
+            "-"
+        ),
+
+        "isp": intel.get(
+            "isp",
+            "-"
+        )
+
+    }
+
+
+def build_security_event(event):
+    """
+    Convert any incoming detection event into
+    one consistent dashboard event.
+    """
+
+    packet = normalize_packet(
+        event
+    )
+
+    netflow = normalize_netflow(
+        event
+    )
+
+
+    attack = str(
+        event.get(
+            "attack",
+            event.get(
+                "prediction",
+                "BENIGN"
+            )
+        )
+    ).upper()
+
+
+    prediction = str(
+        event.get(
+            "prediction",
+            attack
+        )
+    ).upper()
+
+
+    confidence = normalize_confidence(
+        event.get(
+            "confidence",
+            event.get(
+                "ai_confidence",
+                0
+            )
+        )
+    )
+
+
+    risk_score = safe_number(
+        event.get(
+            "risk_score",
+            event.get(
+                "score",
+                event.get(
+                    "risk",
+                    0
+                )
+            )
+        )
+    )
+
+
+    risk_score = round(
+        max(
+            0,
+            min(
+                100,
+                risk_score
+            )
+        ),
+        2
+    )
+
+
+    action = str(
+        event.get(
+            "action",
+            "MONITOR"
+        )
+    ).upper()
+
+
+    reason = event.get(
+        "reason",
+        "The detection engine identified network activity."
+    )
+
+
+    guardian = normalize_guardian(
+        event,
+        action,
+        risk_score,
+        reason
+    )
+
+
+    firewall = event.get(
+        "firewall",
+        {}
+    )
+
+    if not isinstance(
+        firewall,
+        dict
+    ):
+
+        firewall = {}
+
+
+    intel = normalize_intelligence(
+        event
+    )
+
+
+    source_ip = packet.get(
+        "src_ip",
+        "-"
+    )
+
+
+    return {
+
+        # ====================================================
+        # CORE
+        # ====================================================
+
+        "time": event.get(
+            "time",
+            datetime.now().strftime(
+                "%H:%M:%S"
+            )
+        ),
+
+        "ip": source_ip,
+
+        "source": source_ip,
+
+        "attack": attack,
+
+        "prediction": prediction,
+
+        "confidence": confidence,
+
+        "score": risk_score,
+
+        "risk_score": risk_score,
+
+        "action": action,
+
+        "reason": reason,
+
+
+        # ====================================================
+        # COUNTERS
+        # ====================================================
+
+        "packets": packet_count,
+
+        "threats": threat_count,
+
+        "neutralized": neutralized,
+
+
+        # ====================================================
+        # PACKET
+        # ====================================================
+
+        "packet": packet,
+
+
+        # ====================================================
+        # NETFLOW
+        # ====================================================
+
+        "netflow": netflow,
+
+
+        # ====================================================
+        # THREAT INTELLIGENCE
+        # ====================================================
+
+        "intel": intel,
+
+
+        # ====================================================
+        # GUARDIAN
+        # ====================================================
+
+        "guardian": guardian,
+
+
+        # ====================================================
+        # FIREWALL
+        # ====================================================
+
+        "firewall": firewall,
+
+
+        # ====================================================
+        # PAYLOAD
+        # ====================================================
+
+        "payload": event.get(
+            "payload",
+            {}
+        )
+
+    }
+
+
+# ============================================================
+# MAIN DASHBOARD
+# ============================================================
+
+@app.route("/")
+def index():
+
+    return render_template(
+        "index.html"
+    )
+
+
+# ============================================================
+# SIMULATION SECURITY EVENT
+# ============================================================
+
+@app.route(
+    "/api/simulation/event",
+    methods=["POST"]
+)
+def simulation_event():
+
+    global packet_count
+    global threat_count
+    global neutralized
+
+
+    event = request.get_json(
+        silent=True
+    )
+
+
+    if not event:
+
+        return jsonify({
+
+            "success": False,
+
+            "error":
+                "No event data received"
+
+        }), 400
+
+
+    print("\n" + "=" * 70)
+
+    print(
+        "🎬 SECURITY EVENT RECEIVED"
+    )
+
+    print("=" * 70)
+
+
+    packet_increment = event.get(
+        "packet_increment",
+        1
+    )
+
+
+    try:
+
+        packet_increment = int(
+            packet_increment
+        )
+
+    except (
+        TypeError,
+        ValueError
+    ):
+
+        packet_increment = 1
+
+
+    packet_count += packet_increment
+
+
+    attack = str(
+        event.get(
+            "attack",
+            event.get(
+                "prediction",
+                "BENIGN"
+            )
+        )
+    ).upper()
+
+
+    normal_values = {
+
+        "NORMAL",
+        "BENIGN",
+        "NONE",
+        "NO THREAT"
+
+    }
+
+
+    if attack not in normal_values:
+
+        threat_count += 1
+
+
+    action = str(
+        event.get(
+            "action",
+            "MONITOR"
+        )
+    ).upper()
+
+
+    if action in {
+
+        "BLOCK",
+        "ISOLATE",
+        "QUARANTINE"
+
+    }:
+
+        neutralized += 1
+
+
+    security_event = build_security_event(
+        event
+    )
+
+
+    # ========================================================
+    # UPDATE COUNTERS IN EVENT
+    # ========================================================
+
+    security_event["packets"] = packet_count
+
+    security_event["threats"] = threat_count
+
+    security_event["neutralized"] = neutralized
+
+
+    # ========================================================
+    # LOG
+    # ========================================================
+
+    print(
+        "Prediction  :",
+        security_event["prediction"]
+    )
+
+    print(
+        "Confidence  :",
+        security_event["confidence"],
+        "%"
+    )
+
+    print(
+        "Risk Score  :",
+        security_event["risk_score"]
+    )
+
+    print(
+        "Action      :",
+        security_event["action"]
+    )
+
+
+    print("\n🔍 PACKET")
+
+    print(
+        "Source IP       :",
+        security_event["packet"]["src_ip"]
+    )
+
+    print(
+        "Destination IP  :",
+        security_event["packet"]["dst_ip"]
+    )
+
+    print(
+        "Protocol        :",
+        security_event["packet"]["protocol"]
+    )
+
+    print(
+        "Source Port     :",
+        security_event["packet"]["src_port"]
+    )
+
+    print(
+        "Destination Port:",
+        security_event["packet"]["dst_port"]
+    )
+
+    print(
+        "Packet Size     :",
+        security_event["packet"]["packet_size"]
+    )
+
+
+    print("\n📊 NETFLOW")
+
+    print(
+        security_event["netflow"]
+    )
+
+
+    # ========================================================
+    # SOCKET.IO
+    # ========================================================
+
+    socketio.emit(
+        "security_event",
+        security_event,
+        namespace="/"
+    )
+
+
+    print(
+        "✅ Complete security event sent"
+    )
+
+
+    return jsonify({
+
+        "success": True,
+
+        "event": security_event
+
+    })
+
+
+# ============================================================
+# SIMULATION TRAFFIC
+# ============================================================
+
+@app.route(
+    "/api/simulation/traffic",
+    methods=["POST"]
+)
+def simulation_traffic():
+
+    packet = request.get_json(
+        silent=True
+    )
+
+
+    if not packet:
+
+        return jsonify({
+
+            "success": False,
+
+            "error":
+                "No traffic data received"
+
+        }), 400
+
+
+    traffic_event = {
+
+        "time": packet.get(
+            "time",
+            datetime.now().strftime(
+                "%H:%M:%S"
+            )
+        ),
+
+        "src_ip": packet.get(
+            "src_ip",
+            "-"
+        ),
+
+        "src_port": packet.get(
+            "src_port",
+            0
+        ),
+
+        "dst_ip": packet.get(
+            "dst_ip",
+            "-"
+        ),
+
+        "dst_port": packet.get(
+            "dst_port",
+            0
+        ),
+
+        "protocol": packet.get(
+            "protocol",
+            "UNKNOWN"
+        ),
+
+        "packet_size": packet.get(
+            "packet_size",
+            0
+        ),
+
+        "flags": packet.get(
+            "flags",
+            {}
+        ),
+
+        "payload": packet.get(
+            "payload",
+            {}
+        )
+
+    }
+
+
+    print("\n📡 TRAFFIC EVENT")
+
+    print(
+        "Source      :",
+        traffic_event["src_ip"]
+    )
+
+    print(
+        "Destination :",
+        traffic_event["dst_ip"]
+    )
+
+    print(
+        "Protocol    :",
+        traffic_event["protocol"]
+    )
+
+    print(
+        "Size        :",
+        traffic_event["packet_size"]
+    )
+
+
+    socketio.emit(
+        "traffic",
+        traffic_event,
+        namespace="/"
+    )
+
+
+    print(
+        "✅ Traffic event sent"
+    )
+
+
+    return jsonify({
+
+        "success": True,
+
+        "event": traffic_event
+
+    })
+
+
+# ============================================================
+# HEALTH
+# ============================================================
+
+@app.route(
+    "/api/health"
+)
+def health():
+
+    return jsonify({
+
+        "status": "running",
+
+        "packets": packet_count,
+
+        "threats": threat_count,
+
+        "neutralized": neutralized
+
+    })
+
+
+# ============================================================
+# RESET
+# ============================================================
+
+@app.route(
+    "/api/reset",
+    methods=["POST"]
+)
+def reset_dashboard():
+
+    global packet_count
+    global threat_count
+    global neutralized
+
+
+    packet_count = 0
+
+    threat_count = 0
+
+    neutralized = 0
+
+
+    print(
+        "\n🔄 Dashboard counters reset"
+    )
+
+
+    return jsonify({
+
+        "success": True,
+
+        "packets": 0,
+
+        "threats": 0,
+
+        "neutralized": 0
+
+    })
+
+
+# ============================================================
+# REAL PACKET CAPTURE
+# ============================================================
+
+def start_packet_capture():
+
+    print(
+        "\n📡 Starting real packet capture..."
+    )
+
+
+    try:
+
+        start_capture()
+
+    except Exception as error:
+
+        print(
+            "\n❌ Packet capture error:",
+            error
+        )
+
+
+# ============================================================
+# MAIN
+# ============================================================
+
+if __name__ == "__main__":
+
+    print("\n" + "=" * 70)
+
+    print(
+        "🛡️ CYBER AI SECURITY OPERATIONS CENTER"
+    )
+
+    print("=" * 70)
+
+    print(
+        "🌐 Dashboard : "
+        "http://127.0.0.1:5000"
+    )
+
+    print(
+        "📡 Socket.IO : Enabled"
+    )
+
+    print(
+        "🎬 Simulation API : Enabled"
+    )
+
+    print(
+        "🔍 Detailed Threat Analysis : Enabled"
+    )
+
+    print(
+        "🔥 Firewall Response Tracking : Enabled"
+    )
+
+    print(
+        "📁 Template directory :",
+        TEMPLATE_DIR
+    )
+
+    print(
+        "📁 Static directory   :",
+        STATIC_DIR
+    )
+
+    print(
+        "🚀 Starting server..."
+    )
+
+    print("=" * 70)
+
+
+    # Start packet capture once
+    socketio.start_background_task(
+        start_packet_capture
+    )
+
+
+    socketio.run(
+
+        app,
+
+        debug=True,
+
+        use_reloader=False
+
+    )
