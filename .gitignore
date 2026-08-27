@@ -42,5 +42,6 @@ dist/
 
 # Temporary files
 *.tmp
-*.bak
+*.baks
 *.swp
+datasets/
