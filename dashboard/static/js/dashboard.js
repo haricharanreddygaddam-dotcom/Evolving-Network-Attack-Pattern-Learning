@@ -1,3 +1,8 @@
+// ============================================================
+// CYBER AI SOC DASHBOARD
+// COMPLETE DASHBOARD JAVASCRIPT
+// ============================================================
+
 const socket = io();
 
 console.log("🛡️ CYBER AI SOC Dashboard Loaded");
@@ -10,21 +15,39 @@ console.log("🛡️ CYBER AI SOC Dashboard Loaded");
 let latestThreatEvent = null;
 let latestTrafficEvent = null;
 
+let dashboardPacketCount = 0;
+let dashboardThreatCount = 0;
+let dashboardNeutralizedCount = 0;
+
+const processedPacketIds = new Set();
+const processedSecurityEventIds = new Set();
+
+const MAX_TRAFFIC_ROWS = 25;
+const MAX_THREAT_ROWS = 20;
+
 
 // ============================================================
 // SOCKET CONNECTION
 // ============================================================
 
-socket.on("connect", () => {
+socket.on("connect", function () {
+
     console.log("✅ Connected to Socket.IO");
+
 });
 
-socket.on("disconnect", () => {
+
+socket.on("disconnect", function () {
+
     console.log("❌ Disconnected from Socket.IO");
+
 });
 
-socket.onAny((event, data) => {
+
+socket.onAny(function (event, data) {
+
     console.log("📡 EVENT:", event, data);
+
 });
 
 
@@ -39,10 +62,739 @@ function valueOrDash(value) {
         value === null ||
         value === ""
     ) {
+
         return "-";
+
     }
 
     return value;
+
+}
+
+
+// ============================================================
+// ESCAPE HTML
+// ============================================================
+
+function escapeHtml(value) {
+
+    return String(value ?? "")
+
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#039;");
+
+}
+
+
+// ============================================================
+// NORMALIZE TRAFFIC EVENT
+// ============================================================
+
+function normalizeTrafficEvent(data) {
+
+    if (!data) {
+
+        return null;
+
+    }
+
+    const packet =
+        data.packet ||
+        data.packet_info ||
+        data;
+
+    return {
+
+        ...data,
+
+        time:
+            data.time ||
+            data.timestamp ||
+            packet.time ||
+            packet.timestamp ||
+            new Date().toLocaleTimeString(),
+
+        timestamp:
+            data.timestamp ||
+            packet.timestamp ||
+            data.time ||
+            new Date().toISOString(),
+
+        src_ip:
+            data.src_ip ||
+            data.source_ip ||
+            packet.src_ip ||
+            packet.source_ip ||
+            "-",
+
+        dst_ip:
+            data.dst_ip ||
+            data.destination_ip ||
+            packet.dst_ip ||
+            packet.destination_ip ||
+            "-",
+
+        src_port:
+            data.src_port ??
+            data.source_port ??
+            packet.src_port ??
+            packet.source_port ??
+            "-",
+
+        dst_port:
+            data.dst_port ??
+            data.destination_port ??
+            packet.dst_port ??
+            packet.destination_port ??
+            "-",
+
+        protocol:
+            data.protocol ||
+            data.transport ||
+            packet.protocol ||
+            packet.transport ||
+            "-",
+
+        packet_size:
+            data.packet_size ??
+            data.size ??
+            packet.packet_size ??
+            packet.size ??
+            "-",
+
+        packet_id:
+            data.packet_id ||
+            packet.packet_id ||
+            data.event_id ||
+            null,
+
+        flow:
+            data.flow ||
+            data.netflow ||
+            packet.flow ||
+            packet.netflow ||
+            {}
+
+    };
+
+}
+
+
+// ============================================================
+// PACKET KEY
+// ============================================================
+
+function getPacketKey(event) {
+
+    if (!event) {
+
+        return null;
+
+    }
+
+    if (event.packet_id) {
+
+        return String(event.packet_id);
+
+    }
+
+    if (event.event_id) {
+
+        return `event:${String(event.event_id)}`;
+
+    }
+
+    return [
+
+        event.timestamp ||
+        event.time ||
+        "",
+
+        event.src_ip ||
+        "",
+
+        event.src_port ||
+        "",
+
+        event.dst_ip ||
+        "",
+
+        event.dst_port ||
+        "",
+
+        event.protocol ||
+        "",
+
+        event.packet_size ||
+        ""
+
+    ].join("|");
+
+}
+
+
+// ============================================================
+// PACKET DUPLICATE CHECK
+// ============================================================
+
+function isDuplicatePacket(event) {
+
+    const key =
+        getPacketKey(event);
+
+    if (!key) {
+
+        return false;
+
+    }
+
+    if (
+        processedPacketIds.has(key)
+    ) {
+
+        return true;
+
+    }
+
+    processedPacketIds.add(key);
+
+    if (
+        processedPacketIds.size > 5000
+    ) {
+
+        const firstKey =
+            processedPacketIds
+                .values()
+                .next()
+                .value;
+
+        processedPacketIds.delete(
+            firstKey
+        );
+
+    }
+
+    return false;
+
+}
+
+
+// ============================================================
+// SECURITY EVENT KEY
+// ============================================================
+
+function getSecurityEventKey(event) {
+
+    if (!event) {
+
+        return null;
+
+    }
+
+    const eventId =
+        event.event_id ||
+        event.eventId ||
+        event.security_event_id ||
+        event.id;
+
+    if (eventId) {
+
+        return `event:${String(eventId)}`;
+
+    }
+
+    const packetId =
+        event.packet_id ||
+        event.packet?.packet_id;
+
+    if (packetId) {
+
+        return `packet:${String(packetId)}`;
+
+    }
+
+    return [
+
+        event.timestamp ||
+        event.time ||
+        "",
+
+        event.src_ip ||
+        event.source_ip ||
+        event.packet?.src_ip ||
+        "",
+
+        event.dst_ip ||
+        event.destination_ip ||
+        event.packet?.dst_ip ||
+        "",
+
+        getAttackName(event),
+
+        getRiskScore(event)
+
+    ].join("|");
+
+}
+
+
+// ============================================================
+// ATTACK NAME
+// ============================================================
+
+function getAttackName(event) {
+
+    if (!event) {
+
+        return "BENIGN";
+
+    }
+
+
+    // ========================================================
+    // FINAL BACKEND DECISION HAS HIGHEST PRIORITY
+    // ========================================================
+
+    if (
+        event.attack !== undefined &&
+        event.attack !== null &&
+        String(event.attack).trim() !== ""
+    ) {
+
+        return String(
+            event.attack
+        )
+        .trim()
+        .toUpperCase();
+
+    }
+
+
+    // ========================================================
+    // ONLY FALL BACK IF FINAL ATTACK IS NOT PROVIDED
+    // ========================================================
+
+    const fallbackAttack =
+        event.prediction ??
+        event.ai?.prediction ??
+        event.guardian?.prediction ??
+        event.classification ??
+        event.threat_type ??
+        "BENIGN";
+
+
+    return String(
+        fallbackAttack
+    )
+    .trim()
+    .toUpperCase();
+
+}
+
+
+// ============================================================
+// BENIGN CHECK
+// ============================================================
+
+function isBenignAttack(attack) {
+
+    const normalized =
+        String(
+            attack
+        )
+        .trim()
+        .toUpperCase();
+
+    return (
+
+        normalized === "BENIGN" ||
+
+        normalized === "NORMAL" ||
+
+        normalized === "NONE" ||
+
+        normalized === "NO THREAT" ||
+
+        normalized === "SAFE"
+
+    );
+
+}
+
+
+// ============================================================
+// RISK SCORE
+// ============================================================
+
+function getRiskScore(event) {
+
+    if (!event) {
+
+        return 0;
+
+    }
+
+    let score =
+        Number(
+
+            event.risk_score ??
+
+            event.score ??
+
+            event.riskScore ??
+
+            event.guardian?.risk_score ??
+
+            event.ai?.risk_score ??
+
+            event.ml?.risk_score ??
+
+            0
+
+        );
+
+    if (
+        Number.isNaN(score)
+    ) {
+
+        score = 0;
+
+    }
+
+    return Math.max(
+        0,
+        Math.min(
+            100,
+            score
+        )
+    );
+
+}
+
+
+// ============================================================
+// CONFIDENCE
+// ============================================================
+
+function getConfidence(event) {
+
+    if (!event) {
+
+        return 0;
+
+    }
+
+    let confidence =
+        Number(
+
+            event.confidence ??
+
+            event.ai?.confidence ??
+
+            event.guardian?.confidence ??
+
+            event.ml?.confidence ??
+
+            0
+
+        );
+
+    if (
+        Number.isNaN(confidence)
+    ) {
+
+        confidence = 0;
+
+    }
+
+    if (
+        confidence > 0 &&
+        confidence <= 1
+    ) {
+
+        confidence *= 100;
+
+    }
+
+    return Math.max(
+        0,
+        Math.min(
+            100,
+            confidence
+        )
+    );
+
+}
+
+
+// ============================================================
+// ACTION
+// ============================================================
+
+function getAction(event) {
+
+    if (!event) {
+
+        return "MONITOR";
+
+    }
+
+    return String(
+
+        event.action ||
+
+        event.guardian?.action ||
+
+        event.firewall?.action ||
+
+        event.defender?.action ||
+
+        "MONITOR"
+
+    )
+    .trim()
+    .toUpperCase();
+
+}
+
+
+// ============================================================
+// RISK LEVEL
+// ============================================================
+
+function getRiskLevel(event) {
+
+    const score =
+        getRiskScore(event);
+
+    const suppliedRisk =
+        String(
+
+            event?.risk ||
+
+            event?.severity ||
+
+            event?.risk_level ||
+
+            event?.riskLevel ||
+
+            event?.ai?.risk ||
+
+            ""
+
+        )
+        .trim()
+        .toUpperCase();
+
+    if (suppliedRisk) {
+
+        return suppliedRisk;
+
+    }
+
+    if (
+        score >= 80
+    ) {
+
+        return "CRITICAL";
+
+    }
+
+    if (
+        score >= 60
+    ) {
+
+        return "HIGH";
+
+    }
+
+    if (
+        score >= 30
+    ) {
+
+        return "MEDIUM";
+
+    }
+
+    return "LOW";
+
+}
+
+
+// ============================================================
+// MODEL
+// ============================================================
+
+function getModelName(event) {
+
+    if (!event) {
+
+        return "HYBRID AI";
+
+    }
+
+    return (
+
+        event.model ||
+
+        event.ai?.model ||
+
+        event.ml?.model ||
+
+        event.guardian?.model ||
+
+        "HYBRID AI"
+
+    );
+
+}
+
+
+// ============================================================
+// INITIALIZE COUNTERS FROM HTML
+// ============================================================
+
+function initializeDashboardCountersFromDOM() {
+
+    const packetElement =
+        document.getElementById(
+            "packet-count"
+        );
+
+    const threatElement =
+        document.getElementById(
+            "threat-count"
+        );
+
+    const blockedElement =
+        document.getElementById(
+            "blocked-count"
+        );
+
+
+    function parseValue(
+        element,
+        fallback
+    ) {
+
+        if (!element) {
+
+            return fallback;
+
+        }
+
+        const text =
+            String(
+                element.innerText ||
+                element.textContent ||
+                ""
+            );
+
+        const number =
+            parseInt(
+                text.replace(
+                    /[^0-9]/g,
+                    ""
+                ),
+                10
+            );
+
+        return Number.isFinite(
+            number
+        )
+            ? number
+            : fallback;
+
+    }
+
+
+    dashboardPacketCount =
+        parseValue(
+            packetElement,
+            0
+        );
+
+
+    dashboardThreatCount =
+        parseValue(
+            threatElement,
+            0
+        );
+
+
+    dashboardNeutralizedCount =
+        parseValue(
+            blockedElement,
+            0
+        );
+
+
+    if (packetElement) {
+
+        packetElement.innerText =
+            dashboardPacketCount;
+
+    }
+
+
+    if (threatElement) {
+
+        threatElement.innerText =
+            dashboardThreatCount;
+
+    }
+
+
+    if (blockedElement) {
+
+        blockedElement.innerText =
+            dashboardNeutralizedCount;
+
+    }
+
+
+    console.log(
+        "📊 Dashboard counters synchronized:",
+        {
+
+            packets:
+                dashboardPacketCount,
+
+            threats:
+                dashboardThreatCount,
+
+            neutralized:
+                dashboardNeutralizedCount
+
+        }
+    );
+
+}
+
+
+// ============================================================
+// PACKET COUNTER
+// ============================================================
+
+function incrementPacketCounter() {
+
+    dashboardPacketCount += 1;
+
+    const element =
+        document.getElementById(
+            "packet-count"
+        );
+
+    if (element) {
+
+        element.innerText =
+            dashboardPacketCount;
+
+    }
+
 }
 
 
@@ -51,54 +803,116 @@ function valueOrDash(value) {
 // ============================================================
 
 const packetCtx =
-    document.getElementById("packetChart");
+    document.getElementById(
+        "packetChart"
+    );
 
-const packetChart = new Chart(packetCtx, {
+let packetChart = null;
 
-    type: "line",
 
-    data: {
+if (
+    packetCtx &&
+    typeof Chart !== "undefined"
+) {
 
-        labels: [],
+    packetChart =
+        new Chart(
+            packetCtx,
+            {
 
-        datasets: [{
+                type: "line",
 
-            label: "Packets",
+                data: {
 
-            data: [],
+                    labels: [],
 
-            borderColor: "#00FFFF",
+                    datasets: [{
 
-            backgroundColor:
-                "rgba(0,255,255,0.2)",
+                        label: "Packets",
 
-            borderWidth: 2,
+                        data: [],
 
-            tension: 0.3,
+                        borderColor:
+                            "#00FFFF",
 
-            fill: true
+                        backgroundColor:
+                            "rgba(0,255,255,0.2)",
 
-        }]
+                        borderWidth: 2,
 
-    },
+                        tension: 0.3,
 
-    options: {
+                        fill: true
 
-        responsive: true,
+                    }]
 
-        animation: false,
+                },
 
-        scales: {
+                options: {
 
-            y: {
-                beginAtZero: true
+                    responsive: true,
+
+                    animation: false,
+
+                    scales: {
+
+                        y: {
+
+                            beginAtZero: true
+
+                        }
+
+                    }
+
+                }
+
             }
+        );
 
-        }
+}
+
+
+// ============================================================
+// UPDATE PACKET CHART
+// ============================================================
+
+function updatePacketChart(event) {
+
+    if (!packetChart) {
+
+        return;
 
     }
 
-});
+    packetChart.data.labels.push(
+
+        event.time ||
+        event.timestamp ||
+        new Date().toLocaleTimeString()
+
+    );
+
+    packetChart.data.datasets[0]
+        .data
+        .push(
+            dashboardPacketCount
+        );
+
+    while (
+        packetChart.data.labels.length > 20
+    ) {
+
+        packetChart.data.labels.shift();
+
+        packetChart.data.datasets[0]
+            .data
+            .shift();
+
+    }
+
+    packetChart.update("none");
+
+}
 
 
 // ============================================================
@@ -106,38 +920,152 @@ const packetChart = new Chart(packetCtx, {
 // ============================================================
 
 const attackCtx =
-    document.getElementById("attackChart");
+    document.getElementById(
+        "attackChart"
+    );
 
-const attackChart = new Chart(
-    attackCtx,
-    {
+let attackChart = null;
 
-        type: "pie",
 
-        data: {
+if (
+    attackCtx &&
+    typeof Chart !== "undefined"
+) {
 
-            labels: [
-                "Normal",
-                "SQL",
-                "DDoS",
-                "Malware"
-            ],
+    attackChart =
+        new Chart(
+            attackCtx,
+            {
 
-            datasets: [{
+                type: "pie",
 
-                data: [
-                    0,
-                    0,
-                    0,
-                    0
-                ]
+                data: {
 
-            }]
+                    labels: [
 
-        }
+                        "Normal",
+                        "SQL",
+                        "DDoS",
+                        "Malware",
+                        "Port Scan",
+                        "Brute Force",
+                        "DNS Tunnel"
+
+                    ],
+
+                    datasets: [{
+
+                        data: [
+
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0
+
+                        ]
+
+                    }]
+
+                },
+
+                options: {
+
+                    responsive: true,
+
+                    animation: false
+
+                }
+
+            }
+        );
+
+}
+
+
+// ============================================================
+// UPDATE ATTACK CHART
+// ============================================================
+
+function updateAttackChart(event) {
+
+    if (
+        !attackChart ||
+        !event
+    ) {
+
+        return;
 
     }
-);
+
+    const attack =
+        getAttackName(event);
+
+    let index = 0;
+
+
+    if (
+        attack.includes("SQL")
+    ) {
+
+        index = 1;
+
+    }
+
+    else if (
+        attack.includes("DDOS")
+    ) {
+
+        index = 2;
+
+    }
+
+    else if (
+        attack.includes("MALWARE") ||
+        attack.includes("KNOWN THREAT")
+    ) {
+
+        index = 3;
+
+    }
+
+    else if (
+        attack.includes("PORT SCAN") ||
+        attack.includes("PORTSCAN")
+    ) {
+
+        index = 4;
+
+    }
+
+    else if (
+        attack.includes("BRUTE FORCE") ||
+        attack.includes("BRUTEFORCE")
+    ) {
+
+        index = 5;
+
+    }
+
+    else if (
+        attack.includes("DNS")
+    ) {
+
+        index = 6;
+
+    }
+
+
+    attackChart
+        .data
+        .datasets[0]
+        .data[index] += 1;
+
+    attackChart.update("none");
+
+}
 
 
 // ============================================================
@@ -145,76 +1073,489 @@ const attackChart = new Chart(
 // ============================================================
 
 const riskCtx =
-    document.getElementById("riskChart");
+    document.getElementById(
+        "riskChart"
+    );
 
-const riskChart = new Chart(
-    riskCtx,
-    {
+let riskChart = null;
 
-        type: "bar",
 
-        data: {
+if (
+    riskCtx &&
+    typeof Chart !== "undefined"
+) {
 
-            labels: [
-                "Low",
-                "Medium",
-                "High",
-                "Critical"
-            ],
+    riskChart =
+        new Chart(
+            riskCtx,
+            {
 
-            datasets: [{
+                type: "bar",
 
-                label: "Threats",
+                data: {
 
-                data: [
-                    0,
-                    0,
-                    0,
-                    0
-                ]
+                    labels: [
 
-            }]
+                        "Low",
+                        "Medium",
+                        "High",
+                        "Critical"
 
-        },
+                    ],
 
-        options: {
+                    datasets: [{
 
-            responsive: true,
+                        label: "Threats",
 
-            scales: {
+                        data: [
 
-                y: {
-                    beginAtZero: true
+                            0,
+                            0,
+                            0,
+                            0
+
+                        ]
+
+                    }]
+
+                },
+
+                options: {
+
+                    responsive: true,
+
+                    animation: false,
+
+                    scales: {
+
+                        y: {
+
+                            beginAtZero: true
+
+                        }
+
+                    }
+
                 }
 
             }
+        );
 
-        }
+}
+
+
+// ============================================================
+// UPDATE RISK CHART
+// ============================================================
+
+function updateRiskChart(event) {
+
+    if (
+        !riskChart ||
+        !event
+    ) {
+
+        return;
 
     }
-);
+
+    const score =
+        getRiskScore(event);
+
+    let index = 0;
+
+
+    if (
+        score >= 80
+    ) {
+
+        index = 3;
+
+    }
+
+    else if (
+        score >= 60
+    ) {
+
+        index = 2;
+
+    }
+
+    else if (
+        score >= 30
+    ) {
+
+        index = 1;
+
+    }
+
+
+    riskChart
+        .data
+        .datasets[0]
+        .data[index] += 1;
+
+    riskChart.update("none");
+
+}
+
 
 // ============================================================
-// LIVE TRAFFIC EVENT
+// AI THREAT ENGINE
 // ============================================================
 
-socket.on("traffic", function (data) {
+function updateAIThreatEngine(event) {
 
-    console.log("📡 LIVE TRAFFIC EVENT:", data);
+    if (!event) {
+
+        return;
+
+    }
+
+
+    const prediction =
+        getAttackName(event);
+
+    const score =
+        getRiskScore(event);
+
+    const confidence =
+        getConfidence(event);
+
+    const risk =
+        getRiskLevel(event);
+
+    const action =
+        getAction(event);
+
+    const model =
+        getModelName(event);
 
 
     // --------------------------------------------------------
-    // FIND LIVE TRAFFIC TABLE
+    // PREDICTION
     // --------------------------------------------------------
 
-    const trafficTable =
-        document.getElementById("traffic-table");
+    const predictionElements = [
+
+        document.getElementById(
+            "ai-prediction"
+        ),
+
+        document.getElementById(
+            "ai-threat-prediction"
+        ),
+
+        document.getElementById(
+            "prediction"
+        ),
+
+        document.querySelector(
+            "[data-ai-prediction]"
+        )
+
+    ].filter(Boolean);
+
+
+    predictionElements.forEach(
+        function (element) {
+
+            element.textContent =
+                String(
+                    prediction
+                ).toUpperCase();
+
+        }
+    );
+
+
+    // --------------------------------------------------------
+    // CONFIDENCE
+    // --------------------------------------------------------
+
+    const confidenceElements = [
+
+        document.getElementById(
+            "ai-confidence"
+        ),
+
+        document.getElementById(
+            "ai-threat-confidence"
+        ),
+
+        document.getElementById(
+            "confidence"
+        ),
+
+        document.querySelector(
+            "[data-ai-confidence]"
+        )
+
+    ].filter(Boolean);
+
+
+    confidenceElements.forEach(
+        function (element) {
+
+            element.textContent =
+                `${Math.round(
+                    confidence
+                )}%`;
+
+        }
+    );
+
+
+    // --------------------------------------------------------
+    // CONFIDENCE BAR
+    // --------------------------------------------------------
+
+    const confidenceBars = [
+
+        document.getElementById(
+            "ai-confidence-bar"
+        ),
+
+        document.getElementById(
+            "confidence-fill"
+        ),
+
+        document.querySelector(
+            "[data-ai-confidence-bar]"
+        )
+
+    ].filter(Boolean);
+
+
+    confidenceBars.forEach(
+        function (element) {
+
+            element.style.width =
+                `${Math.round(
+                    confidence
+                )}%`;
+
+        }
+    );
+
+
+    // --------------------------------------------------------
+    // RISK
+    // --------------------------------------------------------
+
+    const riskElements = [
+
+        document.getElementById(
+            "ai-risk"
+        ),
+
+        document.getElementById(
+            "ai-risk-level"
+        ),
+
+        document.querySelector(
+            "[data-ai-risk]"
+        )
+
+    ].filter(Boolean);
+
+
+    riskElements.forEach(
+        function (element) {
+
+            element.textContent =
+                risk;
+
+        }
+    );
+
+
+    // --------------------------------------------------------
+    // ACTION
+    // --------------------------------------------------------
+
+    const actionElements = [
+
+        document.getElementById(
+            "ai-action"
+        ),
+
+        document.getElementById(
+            "ai-threat-action"
+        ),
+
+        document.querySelector(
+            "[data-ai-action]"
+        )
+
+    ].filter(Boolean);
+
+
+    actionElements.forEach(
+        function (element) {
+
+            element.textContent =
+                action;
+
+        }
+    );
+
+
+    // --------------------------------------------------------
+    // MODEL
+    // --------------------------------------------------------
+
+    const modelElements = [
+
+        document.getElementById(
+            "ai-model"
+        ),
+
+        document.getElementById(
+            "ai-threat-model"
+        ),
+
+        document.querySelector(
+            "[data-ai-model]"
+        )
+
+    ].filter(Boolean);
+
+
+    modelElements.forEach(
+        function (element) {
+
+            element.textContent =
+                String(
+                    model
+                ).toUpperCase();
+
+        }
+    );
+
+
+    // --------------------------------------------------------
+    // RISK SCORE
+    // --------------------------------------------------------
+
+    const scoreElements = [
+
+        document.getElementById(
+            "ai-risk-score"
+        ),
+
+        document.getElementById(
+            "risk-score"
+        ),
+
+        document.querySelector(
+            "[data-ai-risk-score]"
+        )
+
+    ].filter(Boolean);
+
+
+    scoreElements.forEach(
+        function (element) {
+
+            element.textContent =
+                `${Math.round(
+                    score
+                )}/100`;
+
+        }
+    );
+
+
+    console.log(
+        "🤖 AI THREAT ENGINE UPDATED:",
+        {
+
+            prediction:
+                prediction,
+
+            confidence:
+                Math.round(
+                    confidence
+                ),
+
+            risk:
+                risk,
+
+            score:
+                Math.round(
+                    score
+                ),
+
+            action:
+                action,
+
+            model:
+                model
+
+        }
+    );
+
+}
+
+
+// ============================================================
+// RENDER LIVE TRAFFIC ROW
+// ============================================================
+
+function renderTrafficRow(data) {
+
+    if (!data) {
+
+        console.warn(
+            "⚠️ Empty traffic event"
+        );
+
+        return;
+
+    }
+
+
+    let trafficTable =
+        document.getElementById(
+            "traffic-table"
+        );
+
+
+    if (!trafficTable) {
+
+        trafficTable =
+            document.getElementById(
+                "active-threat-table"
+            );
+
+    }
+
+
+    if (!trafficTable) {
+
+        trafficTable =
+            document.querySelector(
+                ".active-threat-stream table"
+            );
+
+    }
+
+
+    if (!trafficTable) {
+
+        trafficTable =
+            document.querySelector(
+                "table"
+            );
+
+    }
 
 
     if (!trafficTable) {
 
         console.error(
-            "❌ traffic-table not found"
+            "❌ Traffic table not found"
         );
 
         return;
@@ -222,115 +1563,170 @@ socket.on("traffic", function (data) {
     }
 
 
-    const tbody =
-        trafficTable.querySelector("tbody");
+    let tbody =
+        trafficTable.querySelector(
+            "tbody"
+        );
 
 
     if (!tbody) {
 
-        console.error(
-            "❌ traffic-table tbody not found"
-        );
+        tbody =
+            document.createElement(
+                "tbody"
+            );
 
-        return;
+        trafficTable.appendChild(
+            tbody
+        );
 
     }
 
 
-    // --------------------------------------------------------
-    // CREATE NEW ROW
-    // --------------------------------------------------------
-
     const row =
-        document.createElement("tr");
+        document.createElement(
+            "tr"
+        );
 
-
-    // --------------------------------------------------------
-    // TIME
-    // --------------------------------------------------------
 
     const timeCell =
-        document.createElement("td");
+        document.createElement(
+            "td"
+        );
 
     timeCell.textContent =
-        data.time || "-";
+        valueOrDash(
+            data.time ||
+            data.timestamp
+        );
 
-
-    // --------------------------------------------------------
-    // SOURCE
-    // --------------------------------------------------------
 
     const sourceCell =
-        document.createElement("td");
+        document.createElement(
+            "td"
+        );
 
     sourceCell.textContent =
-        data.src_ip || "-";
+        valueOrDash(
+            data.src_ip ||
+            data.source_ip ||
+            data.source ||
+            data.ip
+        );
 
-
-    // --------------------------------------------------------
-    // DESTINATION
-    // --------------------------------------------------------
 
     const destinationCell =
-        document.createElement("td");
+        document.createElement(
+            "td"
+        );
 
     destinationCell.textContent =
-        data.dst_ip || "-";
+        valueOrDash(
+            data.dst_ip ||
+            data.destination_ip ||
+            data.destination
+        );
 
-
-    // --------------------------------------------------------
-    // PROTOCOL
-    // --------------------------------------------------------
 
     const protocolCell =
-        document.createElement("td");
+        document.createElement(
+            "td"
+        );
 
     protocolCell.textContent =
-        data.protocol || "-";
+        String(
+            valueOrDash(
+                data.protocol
+            )
+        ).toUpperCase();
 
-
-    // --------------------------------------------------------
-    // PORT
-    // --------------------------------------------------------
 
     const portCell =
-        document.createElement("td");
+        document.createElement(
+            "td"
+        );
+
+
+    let port = "-";
+
+
+    if (
+        data.dst_port !== undefined &&
+        data.dst_port !== null &&
+        data.dst_port !== "" &&
+        data.dst_port !== "-"
+    ) {
+
+        port =
+            data.dst_port;
+
+    }
+
+    else if (
+        data.src_port !== undefined &&
+        data.src_port !== null &&
+        data.src_port !== "" &&
+        data.src_port !== "-"
+    ) {
+
+        port =
+            data.src_port;
+
+    }
+
 
     portCell.textContent =
-        data.dst_port || data.src_port || "-";
+        port;
 
-
-    // --------------------------------------------------------
-    // PACKET SIZE
-    // --------------------------------------------------------
 
     const sizeCell =
-        document.createElement("td");
+        document.createElement(
+            "td"
+        );
+
+
+    const size =
+        data.packet_size ??
+        data.size ??
+        data.length;
+
 
     sizeCell.textContent =
-        data.packet_size
-            ? `${data.packet_size} B`
+        (
+            size !== undefined &&
+            size !== null &&
+            size !== "" &&
+            size !== "-"
+        )
+            ? `${size} B`
             : "-";
 
 
-    // --------------------------------------------------------
-    // STATUS
-    // --------------------------------------------------------
-
     const statusCell =
-        document.createElement("td");
-
-    const status =
-        data.status ||
-        (
-            data.attack
-                ? data.attack
-                : "MONITORED"
+        document.createElement(
+            "td"
         );
 
 
     const statusBadge =
-        document.createElement("span");
+        document.createElement(
+            "span"
+        );
+
+
+    const attack =
+        getAttackName(data);
+
+
+    const status =
+        data.status ||
+        (
+            isBenignAttack(
+                attack
+            )
+                ? "MONITORED"
+                : "DETECTED"
+        );
 
 
     statusBadge.className =
@@ -338,7 +1734,9 @@ socket.on("traffic", function (data) {
 
 
     statusBadge.textContent =
-        String(status).toUpperCase();
+        String(
+            status
+        ).toUpperCase();
 
 
     statusCell.appendChild(
@@ -346,37 +1744,61 @@ socket.on("traffic", function (data) {
     );
 
 
-    // --------------------------------------------------------
-    // ADD CELLS
-    // --------------------------------------------------------
+    row.appendChild(
+        timeCell
+    );
 
-    row.appendChild(timeCell);
+    row.appendChild(
+        sourceCell
+    );
 
-    row.appendChild(sourceCell);
+    row.appendChild(
+        destinationCell
+    );
 
-    row.appendChild(destinationCell);
+    row.appendChild(
+        protocolCell
+    );
 
-    row.appendChild(protocolCell);
+    row.appendChild(
+        portCell
+    );
 
-    row.appendChild(portCell);
+    row.appendChild(
+        sizeCell
+    );
 
-    row.appendChild(sizeCell);
-
-    row.appendChild(statusCell);
-
-
-    // --------------------------------------------------------
-    // INSERT NEWEST EVENT AT TOP
-    // --------------------------------------------------------
-
-    tbody.prepend(row);
+    row.appendChild(
+        statusCell
+    );
 
 
-    // --------------------------------------------------------
-    // KEEP ONLY LAST 25 EVENTS
-    // --------------------------------------------------------
+    row.style.cursor =
+        "pointer";
 
-    while (tbody.rows.length > 25) {
+
+    row.addEventListener(
+        "click",
+        function () {
+
+            showTrafficDetails(
+                data
+            );
+
+        }
+    );
+
+
+    tbody.insertBefore(
+        row,
+        tbody.firstChild
+    );
+
+
+    while (
+        tbody.rows.length >
+        MAX_TRAFFIC_ROWS
+    ) {
 
         tbody.deleteRow(
             tbody.rows.length - 1
@@ -384,7 +1806,462 @@ socket.on("traffic", function (data) {
 
     }
 
-});
+}
+
+
+// ============================================================
+// PROCESS TRAFFIC EVENT
+// ============================================================
+
+function processTrafficEvent(data) {
+
+    const event =
+        normalizeTrafficEvent(
+            data
+        );
+
+
+    if (!event) {
+
+        return;
+
+    }
+
+
+    if (
+        isDuplicatePacket(event)
+    ) {
+
+        console.log(
+            "↩️ Duplicate packet ignored"
+        );
+
+        return;
+
+    }
+
+
+    latestTrafficEvent =
+        event;
+
+
+    incrementPacketCounter();
+
+    renderTrafficRow(
+        event
+    );
+
+    updatePacketChart(
+        event
+    );
+
+
+    // If AI data is attached to the traffic event,
+    // update the AI panel too.
+
+    if (
+        event.prediction ||
+        event.attack ||
+        event.ai ||
+        event.guardian
+    ) {
+
+        updateAIThreatEngine(
+            event
+        );
+
+    }
+
+}
+
+
+// ============================================================
+// TRAFFIC EVENTS
+// ============================================================
+
+socket.on(
+    "traffic",
+    function (data) {
+
+        console.log(
+            "📡 LIVE TRAFFIC EVENT:",
+            data
+        );
+
+        processTrafficEvent(
+            data
+        );
+
+    }
+);
+
+
+socket.on(
+    "traffic_event",
+    function (data) {
+
+        console.log(
+            "📡 TRAFFIC EVENT:",
+            data
+        );
+
+        processTrafficEvent(
+            data
+        );
+
+    }
+);
+
+
+// ============================================================
+// THREAT TABLE
+// ============================================================
+
+function renderThreatRow(event) {
+
+    if (!event) {
+
+        return;
+
+    }
+
+
+    const threatTable =
+        document.getElementById(
+            "threat-table"
+        );
+
+
+    if (!threatTable) {
+
+        console.error(
+            "❌ threat-table not found"
+        );
+
+        return;
+
+    }
+
+
+    let tbody =
+        threatTable.querySelector(
+            "tbody"
+        );
+
+
+    if (!tbody) {
+
+        tbody =
+            document.createElement(
+                "tbody"
+            );
+
+        threatTable.appendChild(
+            tbody
+        );
+
+    }
+
+
+    const attack =
+        getAttackName(event);
+
+
+    if (
+        isBenignAttack(
+            attack
+        )
+    ) {
+
+        return;
+
+    }
+
+
+    const score =
+        getRiskScore(event);
+
+
+    const action =
+        getAction(event);
+
+
+    const time =
+        event.time ||
+        event.timestamp ||
+        event.packet?.timestamp ||
+        "-";
+
+
+    const source =
+        event.src_ip ||
+        event.source_ip ||
+        event.ip ||
+        event.packet?.src_ip ||
+        "-";
+
+
+    const eventKey =
+        getSecurityEventKey(
+            event
+        );
+
+
+    const existing =
+        Array.from(
+            tbody.rows
+        )
+        .some(
+            function (row) {
+
+                return (
+                    row.dataset.eventKey ===
+                    String(eventKey)
+                );
+
+            }
+        );
+
+
+    if (existing) {
+
+        console.log(
+            "↩️ Duplicate threat row ignored"
+        );
+
+        return;
+
+    }
+
+
+    const row =
+        tbody.insertRow(
+            0
+        );
+
+
+    row.dataset.eventKey =
+        String(eventKey);
+
+
+    row.style.cursor =
+        "pointer";
+
+
+    const timeCell =
+        row.insertCell(
+            0
+        );
+
+    timeCell.textContent =
+        String(time);
+
+
+    const sourceCell =
+        row.insertCell(
+            1
+        );
+
+    sourceCell.textContent =
+        String(source);
+
+
+    const attackCell =
+        row.insertCell(
+            2
+        );
+
+    attackCell.textContent =
+        String(attack);
+
+
+    const riskCell =
+        row.insertCell(
+            3
+        );
+
+
+    let riskClass =
+        "safe";
+
+
+    if (
+        score >= 80
+    ) {
+
+        riskClass =
+            "critical";
+
+    }
+
+    else if (
+        score >= 50
+    ) {
+
+        riskClass =
+            "high";
+
+    }
+
+
+    const riskBadge =
+        document.createElement(
+            "span"
+        );
+
+
+    riskBadge.className =
+        `event-badge ${riskClass}`;
+
+
+    riskBadge.textContent =
+        `${Math.round(score)}/100`;
+
+
+    riskCell.appendChild(
+        riskBadge
+    );
+
+
+    const actionCell =
+        row.insertCell(
+            4
+        );
+
+
+    const actionBadge =
+        document.createElement(
+            "span"
+        );
+
+
+    actionBadge.className =
+        "status-chip";
+
+
+    actionBadge.textContent =
+        String(
+            action
+        ).toUpperCase();
+
+
+    actionCell.appendChild(
+        actionBadge
+    );
+
+
+    const detailsCell =
+        row.insertCell(
+            5
+        );
+
+
+    const detailsButton =
+        document.createElement(
+            "button"
+        );
+
+
+    detailsButton.type =
+        "button";
+
+
+    detailsButton.className =
+        "ghost-button";
+
+
+    detailsButton.textContent =
+        "🔍 Details";
+
+
+    detailsButton.addEventListener(
+        "click",
+        function (clickEvent) {
+
+            clickEvent.preventDefault();
+
+            clickEvent.stopPropagation();
+
+            showThreatDetails(
+                event
+            );
+
+        }
+    );
+
+
+    detailsCell.appendChild(
+        detailsButton
+    );
+
+
+    row.addEventListener(
+        "click",
+        function () {
+
+            showThreatDetails(
+                event
+            );
+
+        }
+    );
+
+
+    if (
+        score >= 80
+    ) {
+
+        row.className =
+            "threat-row-critical";
+
+    }
+
+    else if (
+        score >= 50
+    ) {
+
+        row.className =
+            "threat-row-high";
+
+    }
+
+    else {
+
+        row.className =
+            "threat-row-safe";
+
+    }
+
+
+    while (
+        tbody.rows.length >
+        MAX_THREAT_ROWS
+    ) {
+
+        tbody.deleteRow(
+            tbody.rows.length - 1
+        );
+
+    }
+
+
+    console.log(
+        "✅ THREAT ROW ADDED:",
+        {
+
+            attack:
+                attack,
+
+            score:
+                score,
+
+            action:
+                action
+
+        }
+    );
+
+}
 
 
 // ============================================================
@@ -395,348 +2272,346 @@ socket.on(
     "security_event",
     function (event) {
 
-        console.log("🚨 SECURITY EVENT:", event);
+        console.log(
+            "🚨 SECURITY EVENT:",
+            event
+        );
 
-        latestThreatEvent = event;
 
-        // ----------------------------------------------------
-        // COUNTERS
-        // ----------------------------------------------------
+        if (!event) {
 
-        const packetCount =
-            document.getElementById("packet-count");
+            return;
 
-        const threatCount =
-            document.getElementById("threat-count");
-
-        const blockedCount =
-            document.getElementById("blocked-count");
-
-        if (packetCount) {
-            if (event.total_packets !== undefined) {
-                packetCount.innerText = event.total_packets;
-            } else if (event.packets !== undefined) {
-                packetCount.innerText = event.packets;
-            }
         }
 
-        const attack =
-            String(
-                event.attack ||
-                event.prediction ||
-                "BENIGN"
-            ).toUpperCase();
 
-        const score =
-            Number(
-                event.score ??
-                event.risk_score ??
-                0
+        latestThreatEvent =
+            event;
+
+
+        // ----------------------------------------------------
+        // ALWAYS UPDATE AI ENGINE
+        // ----------------------------------------------------
+
+        updateAIThreatEngine(
+            event
+        );
+
+
+        // ----------------------------------------------------
+        // DUPLICATE EVENT PROTECTION
+        // ----------------------------------------------------
+
+        const eventKey =
+            getSecurityEventKey(
+                event
             );
 
-        if (threatCount) {
-            if (event.total_threats !== undefined) {
-                threatCount.innerText =
-                    event.total_threats;
-            } else if (
-                attack !== "BENIGN" &&
-                score > 0
-            ) {
-                const current =
-                    Number(threatCount.innerText) || 0;
 
-                threatCount.innerText =
-                    current + 1;
-            }
+        if (
+            eventKey &&
+            processedSecurityEventIds.has(
+                eventKey
+            )
+        ) {
+
+            console.log(
+                "↩️ Duplicate security event ignored:",
+                eventKey
+            );
+
+            return;
+
         }
+
+
+        if (
+            eventKey
+        ) {
+
+            processedSecurityEventIds.add(
+                eventKey
+            );
+
+        }
+
+
+        if (
+            processedSecurityEventIds.size >
+            5000
+        ) {
+
+            const firstKey =
+                processedSecurityEventIds
+                    .values()
+                    .next()
+                    .value;
+
+            processedSecurityEventIds.delete(
+                firstKey
+            );
+
+        }
+
+
+        // ----------------------------------------------------
+        // CLASSIFICATION
+        // ----------------------------------------------------
+
+        const attack =
+            getAttackName(
+                event
+            );
+        console.log(
+            "🧠 FINAL FRONTEND ATTACK:",
+     attack
+    );
+
+
+        const isThreat =
+            !isBenignAttack(
+                attack
+            );
+
+
+        // ----------------------------------------------------
+        // THREAT COUNTER
+        // ----------------------------------------------------
+
+        if (
+            isThreat
+        ) {
+
+            dashboardThreatCount += 1;
+
+        }
+
+
+        const threatCount =
+            document.getElementById(
+                "threat-count"
+            );
+
+
+        if (
+            threatCount
+        ) {
+
+            threatCount.innerText =
+                dashboardThreatCount;
+
+        }
+
+
+        // ----------------------------------------------------
+        // ACTION
+        // ----------------------------------------------------
 
         const action =
+            getAction(
+                event
+            );
+
+
+        // ----------------------------------------------------
+        // FIREWALL RESULT
+        // ----------------------------------------------------
+
+        const firewall =
+            event.firewall ||
+            event.firewall_response ||
+            event.defender ||
+            {};
+
+
+        const firewallStatus =
             String(
-                event.action ||
-                "MONITOR"
-            ).toUpperCase();
+                firewall.status ||
+                ""
+            )
+            .trim()
+            .toUpperCase();
 
-        if (blockedCount) {
-            if (event.total_neutralized !== undefined) {
-                blockedCount.innerText =
-                    event.total_neutralized;
-            } else if (
-                action === "BLOCK" ||
-                action === "ISOLATE" ||
-                action === "QUARANTINE"
-            ) {
-                const current =
-                    Number(blockedCount.innerText) || 0;
 
-                blockedCount.innerText =
-                    current + 1;
-            }
+        const firewallSuccess =
+
+            firewall.success === true ||
+
+            firewallStatus ===
+                "SUCCESS" ||
+
+            firewallStatus ===
+                "BLOCKED" ||
+
+            firewallStatus ===
+                "NEUTRALIZED";
+
+
+        // ----------------------------------------------------
+        // EXPLICIT NEUTRALIZATION
+        // ----------------------------------------------------
+
+        const explicitlyNeutralized =
+
+            event.neutralized === true ||
+
+            event.neutralized === 1 ||
+
+            event.neutralized === "1" ||
+
+            String(
+                event.neutralized ||
+                ""
+            ).toLowerCase() ===
+                "true";
+
+
+        // IMPORTANT:
+        // BLOCK action alone is NOT considered successful
+        // neutralization. We need an explicit success result.
+
+        const isNeutralized =
+
+            isThreat &&
+            (
+                explicitlyNeutralized ||
+                firewallSuccess
+            );
+
+
+        if (
+            isNeutralized
+        ) {
+
+            dashboardNeutralizedCount += 1;
+
         }
+
+
+        const blockedCount =
+            document.getElementById(
+                "blocked-count"
+            );
+
+
+        if (
+            blockedCount
+        ) {
+
+            blockedCount.innerText =
+                dashboardNeutralizedCount;
+
+        }
+
 
         // ----------------------------------------------------
         // THREAT TABLE
         // ----------------------------------------------------
 
-        const threatTable =
-            document.getElementById("threat-table");
+        if (
+            isThreat
+        ) {
 
-        if (!threatTable) {
-            console.error("❌ threat-table not found");
-            return;
-        }
-
-        const table =
-            threatTable.querySelector("tbody");
-
-        if (!table) {
-            console.error(
-                "❌ threat-table tbody not found"
-            );
-            return;
-        }
-
-        const row = table.insertRow(0);
-
-        row.insertCell(0).innerText =
-            valueOrDash(event.time);
-
-        row.insertCell(1).innerText =
-            valueOrDash(
-                event.src_ip ||
-                event.ip
+            renderThreatRow(
+                event
             );
 
-        row.insertCell(2).innerText =
-            valueOrDash(
-                event.attack ||
-                event.prediction
+            updateAttackChart(
+                event
             );
 
-        const riskCell =
-            row.insertCell(3);
-
-        const riskClass =
-            score >= 80
-                ? "critical"
-                : score >= 50
-                    ? "high"
-                    : "safe";
-
-        riskCell.innerHTML =
-            `<span class="event-badge ${riskClass}">
-                ${Math.round(score)}/100
-             </span>`;
-
-        const actionCell =
-            row.insertCell(4);
-
-        actionCell.innerHTML =
-            `<span class="status-chip">
-                ${escapeHtml(action)}
-             </span>`;
-
-        const detailsCell =
-            row.insertCell(5);
-
-        const detailsButton =
-            document.createElement("button");
-
-        detailsButton.innerText =
-            "🔍 Details";
-
-        detailsButton.className =
-            "ghost-button";
-
-        detailsButton.onclick =
-            function (clickEvent) {
-
-                clickEvent.stopPropagation();
-
-                showThreatDetails(event);
-            };
-
-        detailsCell.appendChild(detailsButton);
-
-        if (score >= 80) {
-            row.className = "threat-row-critical";
-        }
-        else if (score >= 50) {
-            row.className = "threat-row-high";
-        }
-        else {
-            row.className = "threat-row-safe";
         }
 
-        if (table.rows.length > 20) {
-            table.deleteRow(
-                table.rows.length - 1
-            );
-        }
 
         // ----------------------------------------------------
-        // PACKET CHART
+        // RISK CHART
         // ----------------------------------------------------
 
-        if (packetChart) {
+        updateRiskChart(
+            event
+        );
 
-            packetChart.data.labels.push(
-                event.time || ""
-            );
 
-            packetChart.data.datasets[0]
-                .data
-                .push(
-                    event.packets ??
-                    event.packet_count ??
-                    0
-                );
+        // ----------------------------------------------------
+        // CRITICAL COUNTER
+        // ----------------------------------------------------
 
-            if (
-                packetChart.data.labels.length > 20
-            ) {
-                packetChart.data.labels.shift();
-
-                packetChart.data.datasets[0]
-                    .data
-                    .shift();
-            }
-
-            packetChart.update();
-        }
-
-        updateAttackChart(event);
-        updateRiskChart(event);
-
-        // Optional legacy counter.
         const critical =
-            document.getElementById("critical");
+            document.getElementById(
+                "critical"
+            );
+
+
+        const score =
+            getRiskScore(
+                event
+            );
+
 
         if (
             critical &&
             score >= 80
         ) {
+
             const current =
-                Number(critical.innerText) || 0;
+                Number(
+                    critical.innerText
+                ) || 0;
 
             critical.innerText =
                 current + 1;
+
         }
+
+
+        console.log(
+            "✅ SECURITY EVENT PROCESSED:",
+            {
+
+                attack:
+                    attack,
+
+                threat:
+                    isThreat,
+
+                score:
+                    score,
+
+                action:
+                    action,
+
+                neutralized:
+                    isNeutralized
+
+            }
+        );
+
     }
 );
 
 
 // ============================================================
-// ATTACK CHART
-// ============================================================
-
-function updateAttackChart(event) {
-
-    const attack =
-        String(
-            event.attack ||
-            event.prediction ||
-            "NORMAL"
-        ).toUpperCase();
-
-
-    let index = 0;
-
-
-    if (
-        attack.includes("DDOS")
-    ) {
-
-        index = 2;
-
-    }
-
-    else if (
-        attack.includes("SQL")
-    ) {
-
-        index = 1;
-
-    }
-
-    else if (
-        attack.includes("MALWARE")
-    ) {
-
-        index = 3;
-
-    }
-
-
-    attackChart
-        .data
-        .datasets[0]
-        .data[index]++;
-
-
-    attackChart.update();
-
-}
-
-
-// ============================================================
-// RISK CHART
-// ============================================================
-
-function updateRiskChart(event) {
-
-    const score =
-        Number(
-            event.score ??
-            event.risk_score ??
-            0
-        );
-
-
-    let index = 0;
-
-
-    if (score >= 80) {
-
-        index = 3;
-
-    }
-
-    else if (score >= 50) {
-
-        index = 2;
-
-    }
-
-    else if (score >= 20) {
-
-        index = 1;
-
-    }
-
-
-    riskChart
-        .data
-        .datasets[0]
-        .data[index]++;
-
-
-    riskChart.update();
-
-}
-
-
-// ============================================================
-// THREAT INVESTIGATION
+// THREAT DETAILS
 // ============================================================
 
 function showThreatDetails(event) {
 
-    console.log("🔍 Opening Threat Investigation:", event);
+    if (!event) {
+
+        console.warn(
+            "⚠️ No threat event supplied"
+        );
+
+        return;
+
+    }
 
 
-    // ========================================================
-    // NORMALIZE EVENT DATA
-    // ========================================================
+    console.log(
+        "🔍 Opening Threat Investigation:",
+        event
+    );
+
 
     const packet =
         event.packet ||
@@ -744,9 +2619,12 @@ function showThreatDetails(event) {
         event;
 
 
-    const netflow =
+    const flow =
         event.netflow ||
         event.features ||
+        event.flow ||
+        packet.netflow ||
+        packet.flow ||
         {};
 
 
@@ -763,6 +2641,7 @@ function showThreatDetails(event) {
 
     const firewall =
         event.firewall ||
+        event.firewall_response ||
         {};
 
 
@@ -788,58 +2667,56 @@ function showThreatDetails(event) {
         {};
 
 
-    // ========================================================
-    // BASIC INFORMATION
-    // ========================================================
-
     const prediction =
-        event.prediction ||
-        event.attack ||
-        ai.attack ||
-        "BENIGN";
+        getAttackName(
+            event
+        );
 
 
     const confidence =
-        Number(
-            event.confidence ??
-            guardian.confidence ??
-            ai.confidence ??
-            0
+        getConfidence(
+            event
         );
 
 
     const riskScore =
-        Number(
-            event.risk_score ??
-            event.score ??
-            guardian.risk_score ??
-            0
+        getRiskScore(
+            event
+        );
+
+
+    const risk =
+        getRiskLevel(
+            event
         );
 
 
     const action =
-        event.action ||
-        guardian.action ||
-        firewall.action ||
-        "MONITOR";
+        getAction(
+            event
+        );
+
+
+    const model =
+        getModelName(
+            event
+        );
 
 
     const reason =
         event.reason ||
         guardian.reason ||
+        ai.reason ||
         "No investigation reason provided.";
 
 
     const time =
         event.time ||
+        event.timestamp ||
         packet.timestamp ||
         packet.time ||
         "-";
 
-
-    // ========================================================
-    // NETWORK INFORMATION
-    // ========================================================
 
     const srcIp =
         packet.src_ip ||
@@ -859,18 +2736,18 @@ function showThreatDetails(event) {
 
 
     const srcPort =
-        packet.src_port ||
-        packet.source_port ||
-        event.src_port ||
-        event.source_port ||
+        packet.src_port ??
+        packet.source_port ??
+        event.src_port ??
+        event.source_port ??
         "-";
 
 
     const dstPort =
-        packet.dst_port ||
-        packet.destination_port ||
-        event.dst_port ||
-        event.destination_port ||
+        packet.dst_port ??
+        packet.destination_port ??
+        event.dst_port ??
+        event.destination_port ??
         "-";
 
 
@@ -889,56 +2766,48 @@ function showThreatDetails(event) {
         "-";
 
 
-    // ========================================================
-    // NETFLOW VALUES
-    // ========================================================
-
     const packetCount =
-        netflow.packet_count ??
-        netflow.packets ??
+        flow.packet_count ??
+        flow.packets ??
         "-";
 
 
-    const packetsPerSecond =
-        netflow.packets_per_second ??
-        netflow.pps ??
+    const pps =
+        flow.packets_per_second ??
+        flow.pps ??
         "-";
 
 
     const duration =
-        netflow.duration ??
-        netflow["Flow Duration"] ??
+        flow.duration ??
+        flow["Flow Duration"] ??
         "-";
 
 
     const bytesPerSecond =
-        netflow.bytes_per_second ??
-        netflow.bps ??
-        netflow["Flow Bytes/s"] ??
+        flow.bytes_per_second ??
+        flow.bps ??
+        flow["Flow Bytes/s"] ??
         "-";
 
 
     const totalBytes =
-        netflow.total_bytes ??
-        netflow.bytes ??
-        netflow["Total Length of Fwd Packets"] ??
+        flow.total_bytes ??
+        flow.bytes ??
+        flow["Total Length of Fwd Packets"] ??
         "-";
 
 
     const flowCount =
-        netflow.flow_count ??
+        flow.flow_count ??
         "-";
 
 
     const avgPacketSize =
-        netflow.avg_packet_size ??
-        netflow["Average Packet Size"] ??
+        flow.avg_packet_size ??
+        flow["Average Packet Size"] ??
         "-";
 
-
-    // ========================================================
-    // THREAT INTELLIGENCE
-    // ========================================================
 
     const reputation =
         intel.reputation ??
@@ -960,15 +2829,11 @@ function showThreatDetails(event) {
         "-";
 
 
-    // ========================================================
-    // FIREWALL
-    // ========================================================
-
     const firewallStatus =
         firewall.status ||
         (
-            String(action).toUpperCase() === "BLOCK"
-                ? "BLOCKED"
+            action === "BLOCK"
+                ? "PENDING / UNKNOWN"
                 : "MONITORED"
         );
 
@@ -976,86 +2841,33 @@ function showThreatDetails(event) {
     const firewallRule =
         firewall.rule ||
         (
-            String(action).toUpperCase() === "BLOCK"
+            action === "BLOCK"
                 ? "BLOCK_SUSPICIOUS_TRAFFIC"
                 : "MONITOR_TRAFFIC"
         );
 
 
-    // ========================================================
-    // SEVERITY
-    // ========================================================
-
-    let severity = "LOW";
-
-    if (riskScore >= 80) {
-
-        severity = "CRITICAL";
-
-    }
-    else if (riskScore >= 50) {
-
-        severity = "HIGH";
-
-    }
-    else if (riskScore >= 20) {
-
-        severity = "MEDIUM";
-
-    }
+    let severity =
+        risk;
 
 
-    const severityClass =
-        severity.toLowerCase();
-
-
-    // ========================================================
-    // CONFIDENCE NORMALIZATION
-    // ========================================================
-
-    let confidencePercent =
-        confidence;
-
-
-    if (
-        confidencePercent > 0 &&
-        confidencePercent <= 1
-    ) {
-
-        confidencePercent *= 100;
-
-    }
-
-
-    confidencePercent =
-        Math.max(
-            0,
-            Math.min(
-                100,
-                confidencePercent
-            )
-        );
-
-
-    // ========================================================
-    // MODAL
-    // ========================================================
-
-    const existingModal =
+    const existing =
         document.getElementById(
             "threatDetailsModal"
         );
 
 
-    if (existingModal) {
+    if (existing) {
 
-        existingModal.remove();
+        existing.remove();
 
     }
 
 
     const modal =
-        document.createElement("div");
+        document.createElement(
+            "div"
+        );
 
 
     modal.id =
@@ -1067,11 +2879,6 @@ function showThreatDetails(event) {
         <div class="investigation-overlay">
 
             <div class="investigation-panel">
-
-
-                <!-- ================================================= -->
-                <!-- HEADER -->
-                <!-- ================================================= -->
 
                 <div class="investigation-header">
 
@@ -1086,26 +2893,31 @@ function showThreatDetails(event) {
                         </h2>
 
                         <p>
-                            Evidence-driven investigation of
-                            the detected network activity.
+                            Evidence-driven investigation
+                            of detected network activity.
                         </p>
 
                     </div>
-
 
                     <div class="investigation-header-actions">
 
                         <span class="
                             investigation-severity
-                            severity-${severityClass}
+                            severity-${escapeHtml(
+                                String(
+                                    severity
+                                ).toLowerCase()
+                            )}
                         ">
-                            ${escapeHtml(severity)}
+                            ${escapeHtml(
+                                severity
+                            )}
                         </span>
-
 
                         <button
                             class="investigation-close"
-                            onclick="closeThreatDetails()"
+                            type="button"
+                            id="investigationCloseButton"
                         >
                             ✕
                         </button>
@@ -1115,90 +2927,44 @@ function showThreatDetails(event) {
                 </div>
 
 
-                <!-- ================================================= -->
-                <!-- SUMMARY -->
-                <!-- ================================================= -->
-
                 <div class="investigation-summary-grid">
 
-                    <div class="investigation-summary-card">
+                    ${investigationData(
+                        "AI PREDICTION",
+                        prediction
+                    )}
 
-                        <span>
-                            AI PREDICTION
-                        </span>
+                    ${investigationData(
+                        "AI CONFIDENCE",
+                        Math.round(
+                            confidence
+                        ) + "%"
+                    )}
 
-                        <strong>
-                            ${escapeHtml(
-                                String(prediction).toUpperCase()
-                            )}
-                        </strong>
+                    ${investigationData(
+                        "RISK SCORE",
+                        Math.round(
+                            riskScore
+                        ) + "/100"
+                    )}
 
-                    </div>
+                    ${investigationData(
+                        "DEFENDER ACTION",
+                        action
+                    )}
 
+                    ${investigationData(
+                        "MODEL",
+                        model
+                    )}
 
-                    <div class="investigation-summary-card">
-
-                        <span>
-                            AI CONFIDENCE
-                        </span>
-
-                        <strong>
-                            ${Math.round(
-                                confidencePercent
-                            )}%
-                        </strong>
-
-                    </div>
-
-
-                    <div class="investigation-summary-card">
-
-                        <span>
-                            RISK SCORE
-                        </span>
-
-                        <strong>
-                            ${Math.round(
-                                riskScore
-                            )}/100
-                        </strong>
-
-                    </div>
-
-
-                    <div class="investigation-summary-card">
-
-                        <span>
-                            DEFENDER ACTION
-                        </span>
-
-                        <strong>
-                            ${escapeHtml(
-                                String(action).toUpperCase()
-                            )}
-                        </strong>
-
-                    </div>
-
-
-                    <div class="investigation-summary-card">
-
-                        <span>
-                            DETECTION TIME
-                        </span>
-
-                        <strong>
-                            ${escapeHtml(time)}
-                        </strong>
-
-                    </div>
+                    ${investigationData(
+                        "DETECTION TIME",
+                        time
+                    )}
 
                 </div>
 
-
-                <!-- ================================================= -->
-                <!-- ATTACK INFORMATION -->
-                <!-- ================================================= -->
 
                 <div class="investigation-section">
 
@@ -1224,11 +2990,18 @@ function showThreatDetails(event) {
                             </span>
 
                             <strong>
-                                ${escapeHtml(srcIp)}
+                                ${escapeHtml(
+                                    srcIp
+                                )}
                             </strong>
 
                             <small>
-                                Port ${escapeHtml(srcPort)}
+                                Port
+                                ${escapeHtml(
+                                    String(
+                                        srcPort
+                                    )
+                                )}
                             </small>
 
                         </div>
@@ -1246,11 +3019,18 @@ function showThreatDetails(event) {
                             </span>
 
                             <strong>
-                                ${escapeHtml(dstIp)}
+                                ${escapeHtml(
+                                    dstIp
+                                )}
                             </strong>
 
                             <small>
-                                Port ${escapeHtml(dstPort)}
+                                Port
+                                ${escapeHtml(
+                                    String(
+                                        dstPort
+                                    )
+                                )}
                             </small>
 
                         </div>
@@ -1267,7 +3047,11 @@ function showThreatDetails(event) {
 
                         ${investigationData(
                             "Packet Size",
-                            packetSize + " B"
+                            packetSize === "-"
+                                ? "-"
+                                : String(
+                                    packetSize
+                                ) + " B"
                         )}
 
                         ${investigationData(
@@ -1281,23 +3065,19 @@ function showThreatDetails(event) {
                         )}
 
                         ${investigationData(
-                            "Timestamp",
-                            time
+                            "Threat Type",
+                            prediction
                         )}
 
                         ${investigationData(
-                            "Threat Type",
-                            String(prediction).toUpperCase()
+                            "Timestamp",
+                            time
                         )}
 
                     </div>
 
                 </div>
 
-
-                <!-- ================================================= -->
-                <!-- AI INVESTIGATION -->
-                <!-- ================================================= -->
 
                 <div class="investigation-section">
 
@@ -1321,7 +3101,7 @@ function showThreatDetails(event) {
                             <div class="ai-prediction-large">
 
                                 ${escapeHtml(
-                                    String(prediction).toUpperCase()
+                                    prediction
                                 )}
 
                             </div>
@@ -1337,7 +3117,7 @@ function showThreatDetails(event) {
 
                                     <strong>
                                         ${Math.round(
-                                            confidencePercent
+                                            confidence
                                         )}%
                                     </strong>
 
@@ -1350,7 +3130,7 @@ function showThreatDetails(event) {
                                         class="confidence-fill"
                                         style="
                                             width:${Math.round(
-                                                confidencePercent
+                                                confidence
                                             )}%;
                                         "
                                     ></div>
@@ -1369,7 +3149,9 @@ function showThreatDetails(event) {
                             </span>
 
                             <p>
-                                ${escapeHtml(reason)}
+                                ${escapeHtml(
+                                    reason
+                                )}
                             </p>
 
                         </div>
@@ -1387,15 +3169,8 @@ function showThreatDetails(event) {
                         ${investigationData(
                             "AI Confidence",
                             Math.round(
-                                confidencePercent
+                                confidence
                             ) + "%"
-                        )}
-
-                        ${investigationData(
-                            "ML Result",
-                            JSON.stringify(
-                                ml
-                            )
                         )}
 
                         ${investigationData(
@@ -1405,14 +3180,22 @@ function showThreatDetails(event) {
                             ) + "/100"
                         )}
 
+                        ${investigationData(
+                            "Model",
+                            model
+                        )}
+
+                        ${investigationData(
+                            "ML Result",
+                            safeJson(
+                                ml
+                            )
+                        )}
+
                     </div>
 
                 </div>
 
-
-                <!-- ================================================= -->
-                <!-- BEHAVIORAL EVIDENCE -->
-                <!-- ================================================= -->
 
                 <div class="investigation-section">
 
@@ -1438,7 +3221,7 @@ function showThreatDetails(event) {
 
                         ${investigationData(
                             "Packets / Second",
-                            packetsPerSecond
+                            pps
                         )}
 
                         ${investigationData(
@@ -1470,10 +3253,6 @@ function showThreatDetails(event) {
 
                 </div>
 
-
-                <!-- ================================================= -->
-                <!-- THREAT INTELLIGENCE -->
-                <!-- ================================================= -->
 
                 <div class="investigation-section">
 
@@ -1518,10 +3297,6 @@ function showThreatDetails(event) {
 
                 </div>
 
-
-                <!-- ================================================= -->
-                <!-- DEFENDER RESPONSE -->
-                <!-- ================================================= -->
 
                 <div class="investigation-section">
 
@@ -1593,9 +3368,109 @@ function showThreatDetails(event) {
                 </div>
 
 
-                <!-- ================================================= -->
-                <!-- INVESTIGATION TIMELINE -->
-                <!-- ================================================= -->
+                <div class="investigation-section">
+
+                    <div class="investigation-section-title">
+
+                        <span>
+                            📦 Packet Payload
+                        </span>
+
+                        <small>
+                            PACKET CONTENT
+                        </small>
+
+                    </div>
+
+
+                    <div class="investigation-data-grid">
+
+                        ${investigationData(
+                            "Payload Length",
+                            payload.length ??
+                            "-"
+                        )}
+
+                        ${investigationData(
+                            "Payload Preview",
+                            payload.preview ??
+                            "No payload"
+                        )}
+
+                        ${investigationData(
+                            "Hex Preview",
+                            payload.hex_preview ??
+                            "-"
+                        )}
+
+                    </div>
+
+                </div>
+
+
+                <div class="investigation-section">
+
+                    <div class="investigation-section-title">
+
+                        <span>
+                            🚩 Transport Flags
+                        </span>
+
+                        <small>
+                            TCP / TRANSPORT
+                        </small>
+
+                    </div>
+
+
+                    <div class="flag-grid">
+
+                        ${createFlag(
+                            "SYN",
+                            flags.SYN ??
+                            flags.syn ??
+                            0
+                        )}
+
+                        ${createFlag(
+                            "ACK",
+                            flags.ACK ??
+                            flags.ack ??
+                            0
+                        )}
+
+                        ${createFlag(
+                            "RST",
+                            flags.RST ??
+                            flags.rst ??
+                            0
+                        )}
+
+                        ${createFlag(
+                            "FIN",
+                            flags.FIN ??
+                            flags.fin ??
+                            0
+                        )}
+
+                        ${createFlag(
+                            "PSH",
+                            flags.PSH ??
+                            flags.psh ??
+                            0
+                        )}
+
+                        ${createFlag(
+                            "URG",
+                            flags.URG ??
+                            flags.urg ??
+                            0
+                        )}
+
+                    </div>
+
+                </div>
+
 
                 <div class="investigation-section">
 
@@ -1635,30 +3510,27 @@ function showThreatDetails(event) {
                         ${timelineItem(
                             "04",
                             "Risk Assessment",
-                            "Threat score calculated from the observed features."
+                            "Threat score calculated from observed features."
                         )}
 
                         ${timelineItem(
                             "05",
                             "Guardian Decision",
-                            "Guardian Bot selected the appropriate defensive response."
+                            "Guardian selected the defensive response."
                         )}
 
                         ${timelineItem(
                             "06",
                             "Defender Response",
-                            String(action).toUpperCase() +
-                            " action recorded for this event."
+                            `${String(
+                                action
+                            ).toUpperCase()} action recorded for this event.`
                         )}
 
                     </div>
 
                 </div>
 
-
-                <!-- ================================================= -->
-                <!-- RAW SECURITY EVENT -->
-                <!-- ================================================= -->
 
                 <div class="investigation-section">
 
@@ -1670,7 +3542,8 @@ function showThreatDetails(event) {
 
                         <button
                             class="raw-event-toggle"
-                            onclick="toggleRawSecurityEvent()"
+                            type="button"
+                            id="rawEventToggleButton"
                         >
                             SHOW / HIDE
                         </button>
@@ -1681,6 +3554,7 @@ function showThreatDetails(event) {
                     <pre
                         id="rawSecurityEvent"
                         class="raw-security-event"
+                        style="display:none;"
                     >${escapeHtml(
                         JSON.stringify(
                             event,
@@ -1692,10 +3566,6 @@ function showThreatDetails(event) {
                 </div>
 
 
-                <!-- ================================================= -->
-                <!-- FINAL STATUS -->
-                <!-- ================================================= -->
-
                 <div class="
                     investigation-final
                     ${
@@ -1704,7 +3574,9 @@ function showThreatDetails(event) {
                             "ISOLATE",
                             "QUARANTINE"
                         ].includes(
-                            String(action).toUpperCase()
+                            String(
+                                action
+                            ).toUpperCase()
                         )
                             ? "final-protected"
                             : "final-monitor"
@@ -1721,14 +3593,15 @@ function showThreatDetails(event) {
                                     "ISOLATE",
                                     "QUARANTINE"
                                 ].includes(
-                                    String(action).toUpperCase()
+                                    String(
+                                        action
+                                    ).toUpperCase()
                                 )
-                                    ? "🚫 THREAT CONTAINED"
+                                    ? "🚫 DEFENSIVE ACTION"
                                     : "⚠️ THREAT UNDER MONITORING"
                             }
 
                         </strong>
-
 
                         <span>
 
@@ -1738,7 +3611,9 @@ function showThreatDetails(event) {
                                     "ISOLATE",
                                     "QUARANTINE"
                                 ].includes(
-                                    String(action).toUpperCase()
+                                    String(
+                                        action
+                                    ).toUpperCase()
                                 )
                                     ? "Guardian and defensive controls responded to this event."
                                     : "The system is monitoring this activity for further evidence."
@@ -1751,7 +3626,8 @@ function showThreatDetails(event) {
 
                     <button
                         class="investigation-close-bottom"
-                        onclick="closeThreatDetails()"
+                        type="button"
+                        id="investigationCloseBottom"
                     >
                         CLOSE INVESTIGATION
                     </button>
@@ -1769,11 +3645,160 @@ function showThreatDetails(event) {
         modal
     );
 
+
+    const closeButton =
+        document.getElementById(
+            "investigationCloseButton"
+        );
+
+
+    if (closeButton) {
+
+        closeButton.addEventListener(
+            "click",
+            closeThreatDetails
+        );
+
+    }
+
+
+    const closeBottom =
+        document.getElementById(
+            "investigationCloseBottom"
+        );
+
+
+    if (closeBottom) {
+
+        closeBottom.addEventListener(
+            "click",
+            closeThreatDetails
+        );
+
+    }
+
+
+    const rawButton =
+        document.getElementById(
+            "rawEventToggleButton"
+        );
+
+
+    if (rawButton) {
+
+        rawButton.addEventListener(
+            "click",
+            toggleRawSecurityEvent
+        );
+
+    }
+
+
+    console.log(
+        "✅ Threat investigation opened"
+    );
+
 }
 
 
 // ============================================================
-// INVESTIGATION DATA CARD
+// TRAFFIC DETAILS
+// ============================================================
+
+function showTrafficDetails(packet) {
+
+    if (!packet) {
+
+        return;
+
+    }
+
+
+    const normalized =
+        normalizeTrafficEvent(
+            packet
+        );
+
+
+    if (!normalized) {
+
+        return;
+
+    }
+
+
+    const event = {
+
+        ...normalized,
+
+        packet: {
+
+            ...normalized,
+
+            src_ip:
+                normalized.src_ip,
+
+            dst_ip:
+                normalized.dst_ip,
+
+            src_port:
+                normalized.src_port,
+
+            dst_port:
+                normalized.dst_port,
+
+            protocol:
+                normalized.protocol,
+
+            packet_size:
+                normalized.packet_size,
+
+            timestamp:
+                normalized.timestamp,
+
+            payload:
+                normalized.payload ||
+                {}
+
+        },
+
+        netflow:
+            normalized.netflow ||
+            normalized.flow ||
+            {},
+
+        prediction:
+            normalized.prediction ||
+            "BENIGN",
+
+        attack:
+            normalized.attack ||
+            "BENIGN",
+
+        confidence:
+            normalized.confidence ??
+            0,
+
+        risk_score:
+            normalized.risk_score ??
+            0,
+
+        action:
+            normalized.action ||
+            "MONITOR"
+
+    };
+
+
+    showThreatDetails(
+        event
+    );
+
+}
+
+
+// ============================================================
+// INVESTIGATION DATA
 // ============================================================
 
 function investigationData(
@@ -1786,12 +3811,16 @@ function investigationData(
         <div class="investigation-data-card">
 
             <span>
-                ${escapeHtml(label)}
+                ${escapeHtml(
+                    label
+                )}
             </span>
 
             <strong>
                 ${escapeHtml(
-                    valueOrDash(value)
+                    valueOrDash(
+                        value
+                    )
                 )}
             </strong>
 
@@ -1803,7 +3832,7 @@ function investigationData(
 
 
 // ============================================================
-// TIMELINE ITEM
+// TIMELINE
 // ============================================================
 
 function timelineItem(
@@ -1817,17 +3846,25 @@ function timelineItem(
         <div class="timeline-item">
 
             <div class="timeline-number">
-                ${number}
+
+                ${escapeHtml(
+                    number
+                )}
+
             </div>
 
             <div class="timeline-content">
 
                 <strong>
-                    ${escapeHtml(title)}
+                    ${escapeHtml(
+                        title
+                    )}
                 </strong>
 
                 <p>
-                    ${escapeHtml(description)}
+                    ${escapeHtml(
+                        description
+                    )}
                 </p>
 
             </div>
@@ -1835,6 +3872,76 @@ function timelineItem(
         </div>
 
     `;
+
+}
+
+
+// ============================================================
+// FLAG
+// ============================================================
+
+function createFlag(
+    name,
+    value
+) {
+
+    const numeric =
+        Number(
+            value
+        ) || 0;
+
+
+    const active =
+        numeric > 0;
+
+
+    return `
+
+        <div class="flag-item">
+
+            <strong>
+                ${escapeHtml(
+                    name
+                )}
+            </strong>
+
+            <span>
+                ${active
+                    ? escapeHtml(
+                        String(
+                            value
+                        )
+                    )
+                    : "0"
+                }
+            </span>
+
+        </div>
+
+    `;
+
+}
+
+
+// ============================================================
+// SAFE JSON
+// ============================================================
+
+function safeJson(value) {
+
+    try {
+
+        return JSON.stringify(
+            value
+        );
+
+    }
+
+    catch (error) {
+
+        return "-";
+
+    }
 
 }
 
@@ -1852,7 +3959,9 @@ function toggleRawSecurityEvent() {
 
 
     if (!raw) {
+
         return;
+
     }
 
 
@@ -1864,6 +3973,7 @@ function toggleRawSecurityEvent() {
             "block";
 
     }
+
     else {
 
         raw.style.display =
@@ -1916,195 +4026,152 @@ document.addEventListener(
 
 
 // ============================================================
-// TRAFFIC DETAILS
+// RESET DASHBOARD
 // ============================================================
 
-function showTrafficDetails(packet) {
+function resetDashboardCounters() {
 
-    const event = {
+    dashboardPacketCount =
+        0;
 
-        packet: packet,
+    dashboardThreatCount =
+        0;
 
-        time: packet.time,
+    dashboardNeutralizedCount =
+        0;
 
-        src_ip: packet.src_ip,
+    processedPacketIds.clear();
 
-        dst_ip: packet.dst_ip,
+    processedSecurityEventIds.clear();
 
-        src_port: packet.src_port,
 
-        dst_port: packet.dst_port,
-
-        protocol: packet.protocol,
-
-        packet_size: packet.packet_size,
-
-        packet_id: packet.packet_id,
-
-        payload: packet.payload,
-
-        netflow: packet.netflow
-
-    };
-
-
-    showThreatDetails(event);
-
-}
-
-
-// ============================================================
-// FLAG
-// ============================================================
-
-function createFlag(
-    name,
-    value
-) {
-
-    const active =
-        Number(value) > 0;
-
-
-    return `
-
-        <div class="col-2">
-
-            <div
-                class="
-                    p-2
-                    rounded
-                    ${
-                        active
-                            ? "bg-danger"
-                            : "bg-secondary"
-                    }
-                "
-            >
-
-                <strong>
-                    ${name}
-                </strong>
-
-                <br>
-
-                ${active ? value : 0}
-
-            </div>
-
-        </div>
-
-    `;
-
-}
-
-
-// ============================================================
-// NETFLOW FEATURE ROW
-// ============================================================
-
-function featureRow(
-    name,
-    value
-) {
-
-    let displayValue =
-        valueOrDash(value);
-
-
-    if (
-        typeof value === "number"
-    ) {
-
-        displayValue =
-            Number(value).toFixed(2);
-
-    }
-
-
-    return `
-
-        <div
-            class="
-                row
-                border-bottom
-                border-secondary
-                py-2
-            "
-        >
-
-            <div class="col-md-7">
-
-                ${escapeHtml(name)}
-
-            </div>
-
-            <div class="col-md-5 text-info">
-
-                ${escapeHtml(
-                    String(displayValue)
-                )}
-
-            </div>
-
-        </div>
-
-    `;
-
-}
-
-
-// ============================================================
-// ESCAPE HTML
-// ============================================================
-
-function escapeHtml(text) {
-
-    return String(text)
-
-        .replaceAll(
-            "&",
-            "&amp;"
-        )
-
-        .replaceAll(
-            "<",
-            "&lt;"
-        )
-
-        .replaceAll(
-            ">",
-            "&gt;"
-        )
-
-        .replaceAll(
-            '"',
-            "&quot;"
-        )
-
-        .replaceAll(
-            "'",
-            "&#039;"
-        );
-
-}
-
-
-// ============================================================
-// CLOSE DETAILS
-// ============================================================
-
-function closeThreatDetails() {
-
-    const modal =
+    const packetElement =
         document.getElementById(
-            "threatDetailsModal"
+            "packet-count"
         );
 
 
-    if (modal) {
+    const threatElement =
+        document.getElementById(
+            "threat-count"
+        );
 
-        modal.remove();
+
+    const blockedElement =
+        document.getElementById(
+            "blocked-count"
+        );
+
+
+    if (packetElement) {
+
+        packetElement.innerText =
+            "0";
+
+    }
+
+
+    if (threatElement) {
+
+        threatElement.innerText =
+            "0";
+
+    }
+
+
+    if (blockedElement) {
+
+        blockedElement.innerText =
+            "0";
+
+    }
+
+
+    console.log(
+        "🔄 Dashboard counters reset"
+    );
+
+}
+
+
+// ============================================================
+// SIMULATION EVENT
+// ============================================================
+
+socket.on(
+    "simulation_event",
+    function (event) {
+
+        console.log(
+            "🧪 SIMULATION EVENT:",
+            event
+        );
+
+
+        if (!event) {
+
+            return;
+
+        }
+
+
+        updateAIThreatEngine(
+            event
+        );
+
+    }
+);
+
+// ============================================================
+// CLEAR STALE THREAT ROWS
+// ============================================================
+
+function clearStaleThreatRows() {
+
+    const threatTable =
+        document.getElementById(
+            "threat-table"
+        );
+
+    if (!threatTable) {
+
+        return;
+
+    }
+
+
+    const tbody =
+        threatTable.querySelector(
+            "tbody"
+        );
+
+    if (!tbody) {
+
+        return;
+
+    }
+
+
+    console.log(
+        "🧹 Clearing stale threat rows"
+    );
+
+
+    tbody.innerHTML = "";
+
+
+    dashboardThreatCount = 0;
+
+
+    const threatCount =
+        document.getElementById(
+            "threat-count"
+        );
+
+
+    if (threatCount) {
+
+        threatCount.innerText = "0";
 
     }
 
@@ -2112,20 +4179,140 @@ function closeThreatDetails() {
 
 
 // ============================================================
-// ESC KEY CLOSE
+// DOM READY
 // ============================================================
 
 document.addEventListener(
-    "keydown",
-    function (event) {
+    "DOMContentLoaded",
+    function () {
+
+        console.log(
+            "🛡️ Dashboard initialized"
+        );
+
+
+        initializeDashboardCountersFromDOM();
+
+
+// --------------------------------------------------------
+// Remove old threat rows from previous dashboard state
+// --------------------------------------------------------
+
+        clearStaleThreatRows();
+
+
+// --------------------------------------------------------
+// Remove old threat rows from previous dashboard state
+// --------------------------------------------------------
+
+
+
+        const packetElement =
+            document.getElementById(
+                "packet-count"
+            );
+
+
+        const threatElement =
+            document.getElementById(
+                "threat-count"
+            );
+
+
+        const blockedElement =
+            document.getElementById(
+                "blocked-count"
+            );
+
 
         if (
-            event.key === "Escape"
+            packetElement &&
+            packetElement.innerText.trim() === ""
         ) {
 
-            closeThreatDetails();
+            packetElement.innerText =
+                "0";
 
         }
+
+
+        if (
+            threatElement &&
+            threatElement.innerText.trim() === ""
+        ) {
+
+            threatElement.innerText =
+                "0";
+
+        }
+
+
+        if (
+            blockedElement &&
+            blockedElement.innerText.trim() === ""
+        ) {
+
+            blockedElement.innerText =
+                "0";
+
+        }
+
+
+        console.log(
+            "✅ Dashboard initialization complete"
+        );
+
+    }
+);
+
+
+// ============================================================
+// PREVENT ACCIDENTAL FORM SUBMISSION
+// ============================================================
+
+document.addEventListener(
+    "submit",
+    function (event) {
+
+        const form =
+            event.target;
+
+
+        if (
+            form &&
+            form.dataset &&
+            form.dataset.dashboardForm ===
+                "true"
+        ) {
+
+            event.preventDefault();
+
+        }
+
+    }
+);
+
+
+// ============================================================
+// FINAL STATUS
+// ============================================================
+
+console.log(
+    "✅ CYBER AI SOC Dashboard JS loaded successfully"
+);
+
+console.log(
+    "📊 Dashboard state:",
+    {
+
+        packets:
+            dashboardPacketCount,
+
+        threats:
+            dashboardThreatCount,
+
+        neutralized:
+            dashboardNeutralizedCount
 
     }
 );

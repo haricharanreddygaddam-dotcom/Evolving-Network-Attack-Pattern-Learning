@@ -2,13 +2,18 @@ class ActionPlanner:
 
     def plan(self, dna):
 
-        prediction = str(dna.prediction).upper()
+        prediction = str(
+            dna.prediction
+        ).upper()
 
         # ==========================================
         # NORMAL / BENIGN TRAFFIC
         # ==========================================
 
-        if prediction in ("BENIGN", "NORMAL"):
+        if prediction in (
+            "BENIGN",
+            "NORMAL"
+        ):
 
             return {
                 "action": "MONITOR",
@@ -16,10 +21,13 @@ class ActionPlanner:
             }
 
         # ==========================================
-        # KNOWN THREAT
+        # KNOWN THREAT / MALWARE
         # ==========================================
 
-        if dna.prediction == "Known Threat Activity":
+        if prediction in (
+            "KNOWN THREAT ACTIVITY",
+            "MALWARE"
+        ):
 
             return {
                 "action": "ISOLATE",
@@ -30,7 +38,10 @@ class ActionPlanner:
         # DDOS
         # ==========================================
 
-        if dna.prediction == "Possible DDoS Escalation":
+        if prediction in (
+            "DDOS",
+            "POSSIBLE DDOS ESCALATION"
+        ):
 
             return {
                 "action": "BLOCK",
@@ -41,7 +52,17 @@ class ActionPlanner:
         # PORT SCAN
         # ==========================================
 
-        if dna.prediction == "Possible Port Scan":
+        if prediction in (
+            "PORT SCAN",
+            "POSSIBLE PORT SCAN"
+        ):
+
+            if dna.risk_score >= 50:
+
+                return {
+                    "action": "BLOCK",
+                    "reason": "Confirmed reconnaissance activity with elevated risk"
+                }
 
             return {
                 "action": "LIMIT",

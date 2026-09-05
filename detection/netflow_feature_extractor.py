@@ -1,399 +1,538 @@
-from statistics import mean, stdev
+# ============================================================
+# NETFLOW FEATURE EXTRACTOR
+# TOKEN-BASED / BOUNDED FLOW COMPATIBLE
+# ============================================================
 
+
+# ============================================================
+# SAFE HELPERS
+# ============================================================
+
+def _safe_divide(a, b):
+
+    try:
+
+        if b is None or b == 0:
+            return 0.0
+
+        return float(a) / float(b)
+
+    except (
+        TypeError,
+        ValueError
+    ):
+
+        return 0.0
+
+
+def _safe_value(value, default=0):
+
+    if value is None:
+        return default
+
+    try:
+
+        return float(value)
+
+    except (
+        TypeError,
+        ValueError
+    ):
+
+        return default
+
+
+# ============================================================
+# NETFLOW FEATURE EXTRACTOR CLASS
+# ============================================================
 
 class NetFlowFeatureExtractor:
 
-    def _mean(self, values):
-        return mean(values) if values else 0.0
+    """
+    Token-based NetFlow feature extractor.
 
-    def _std(self, values):
-        return stdev(values) if len(values) > 1 else 0.0
+    Compatible with:
 
-    def _max(self, values):
-        return max(values) if values else 0.0
+        netflow_extractor = NetFlowFeatureExtractor()
 
-    def _min(self, values):
-        return min(values) if values else 0.0
+        features = netflow_extractor.extract(flow)
+
+    No continuously growing packet arrays are required.
+    """
+
+    # ========================================================
+    # EXTRACT
+    # ========================================================
 
     def extract(self, flow):
 
-        # =========================================================
-        # BASIC FLOW INFORMATION
-        # =========================================================
+        if not isinstance(flow, dict):
 
-        start_time = flow.get("start_time")
-        last_seen = flow.get("last_seen")
+            return {}
 
-        if start_time and last_seen:
-            duration = (
-                last_seen - start_time
-            ).total_seconds()
-        else:
+        # ====================================================
+        # TIME
+        # ====================================================
+
+        start_time = flow.get(
+            "start_time"
+        )
+
+        last_seen = flow.get(
+            "last_seen"
+        )
+
+        if (
+            start_time is None
+            or last_seen is None
+        ):
+
             duration = 1.0
+
+        else:
+
+            try:
+
+                duration = (
+                    last_seen
+                    -
+                    start_time
+                ).total_seconds()
+
+            except (
+                TypeError,
+                ValueError,
+                AttributeError
+            ):
+
+                duration = 1.0
 
         if duration <= 0:
+
             duration = 1.0
 
-        packet_count = flow.get("packet_count", 0)
-        total_bytes = flow.get("total_bytes", 0)
 
-        # =========================================================
-        # PACKET COUNTS
-        # =========================================================
+        # ====================================================
+        # BASIC FLOW COUNTERS
+        # ====================================================
 
-        fwd_packets = flow.get(
-            "fwd_packet_count",
-            packet_count
+        packet_count = int(
+            _safe_value(
+                flow.get(
+                    "packet_count",
+                    0
+                )
+            )
         )
 
-        bwd_packets = flow.get(
-            "bwd_packet_count",
-            0
-        )
-
-        # =========================================================
-        # BYTE COUNTS
-        # =========================================================
-
-        fwd_bytes = flow.get(
-            "fwd_bytes",
-            total_bytes
-        )
-
-        bwd_bytes = flow.get(
-            "bwd_bytes",
-            0
-        )
-
-        # =========================================================
-        # PACKET SIZE ARRAYS
-        # =========================================================
-
-        packet_sizes = flow.get(
-            "packet_sizes",
-            []
-        )
-
-        fwd_sizes = flow.get(
-            "fwd_packet_sizes",
-            []
-        )
-
-        bwd_sizes = flow.get(
-            "bwd_packet_sizes",
-            []
-        )
-
-        # Fallbacks if directional packet sizes are not available
-        if not fwd_sizes:
-            fwd_sizes = packet_sizes
-
-        if not bwd_sizes:
-            bwd_sizes = []
-
-        # =========================================================
-        # FORWARD PACKET STATISTICS
-        # =========================================================
-
-        fwd_max = self._max(fwd_sizes)
-        fwd_min = self._min(fwd_sizes)
-        fwd_mean = self._mean(fwd_sizes)
-        fwd_std = self._std(fwd_sizes)
-
-        # =========================================================
-        # BACKWARD PACKET STATISTICS
-        # =========================================================
-
-        bwd_max = self._max(bwd_sizes)
-        bwd_min = self._min(bwd_sizes)
-        bwd_mean = self._mean(bwd_sizes)
-        bwd_std = self._std(bwd_sizes)
-
-        # =========================================================
-        # ALL PACKET STATISTICS
-        # =========================================================
-
-        packet_mean = self._mean(packet_sizes)
-        packet_max = self._max(packet_sizes)
-        packet_min = self._min(packet_sizes)
-        packet_std = self._std(packet_sizes)
-
-        if packet_sizes:
-            packet_variance = packet_std ** 2
-        else:
-            packet_variance = 0.0
-
-        # =========================================================
-        # INTER ARRIVAL TIMES
-        # =========================================================
-
-        iat = flow.get(
-            "iat",
-            []
-        )
-
-        fwd_iat = flow.get(
-            "fwd_iat",
-            []
-        )
-
-        bwd_iat = flow.get(
-            "bwd_iat",
-            []
-        )
-
-        flow_iat_mean = self._mean(iat)
-        flow_iat_std = self._std(iat)
-        flow_iat_max = self._max(iat)
-        flow_iat_min = self._min(iat)
-
-        fwd_iat_total = sum(fwd_iat) if fwd_iat else 0.0
-        fwd_iat_mean = self._mean(fwd_iat)
-        fwd_iat_std = self._std(fwd_iat)
-        fwd_iat_max = self._max(fwd_iat)
-        fwd_iat_min = self._min(fwd_iat)
-
-        bwd_iat_total = sum(bwd_iat) if bwd_iat else 0.0
-        bwd_iat_mean = self._mean(bwd_iat)
-        bwd_iat_std = self._std(bwd_iat)
-        bwd_iat_max = self._max(bwd_iat)
-        bwd_iat_min = self._min(bwd_iat)
-
-        # =========================================================
-        # PACKETS PER SECOND
-        # =========================================================
-
-        flow_bytes_per_second = (
-            total_bytes / duration
-        )
-
-        flow_packets_per_second = (
-            packet_count / duration
-        )
-
-        fwd_packets_per_second = (
-            fwd_packets / duration
-        )
-
-        bwd_packets_per_second = (
-            bwd_packets / duration
-        )
-
-        # =========================================================
-        # TCP FLAGS
-        # =========================================================
-
-        syn_count = flow.get("syn_count", 0)
-        ack_count = flow.get("ack_count", 0)
-        rst_count = flow.get("rst_count", 0)
-        fin_count = flow.get("fin_count", 0)
-        psh_count = flow.get("psh_count", 0)
-        urg_count = flow.get("urg_count", 0)
-
-        cwe_count = flow.get("cwe_count", 0)
-        ece_count = flow.get("ece_count", 0)
-
-        fwd_psh = flow.get("fwd_psh_count", 0)
-        bwd_psh = flow.get("bwd_psh_count", 0)
-
-        fwd_urg = flow.get("fwd_urg_count", 0)
-        bwd_urg = flow.get("bwd_urg_count", 0)
-
-        # =========================================================
-        # HEADER LENGTH
-        # =========================================================
-
-        fwd_header_length = flow.get(
-            "fwd_header_length",
-            0
-        )
-
-        bwd_header_length = flow.get(
-            "bwd_header_length",
-            0
-        )
-
-        # =========================================================
-        # PORT
-        # =========================================================
-
-        destination_port = flow.get(
-            "dst_port",
+        total_bytes = _safe_value(
             flow.get(
-                "destination_port",
+                "total_bytes",
                 0
             )
         )
 
-        # =========================================================
-        # RATIOS
-        # =========================================================
-
-        down_up_ratio = (
-            bwd_packets / fwd_packets
-            if fwd_packets > 0
-            else 0.0
+        fwd_packet_count = int(
+            _safe_value(
+                flow.get(
+                    "fwd_packet_count",
+                    0
+                )
+            )
         )
 
-        # =========================================================
-        # ACTIVE / IDLE
-        # =========================================================
+        bwd_packet_count = int(
+            _safe_value(
+                flow.get(
+                    "bwd_packet_count",
+                    0
+                )
+            )
+        )
 
-        active_mean = flow.get(
-            "active_mean",
+        fwd_bytes = _safe_value(
+            flow.get(
+                "fwd_bytes",
+                0
+            )
+        )
+
+        bwd_bytes = _safe_value(
+            flow.get(
+                "bwd_bytes",
+                0
+            )
+        )
+
+
+        # ====================================================
+        # FLOW RATE
+        # ====================================================
+
+        packets_per_second = _safe_divide(
+            packet_count,
             duration
         )
 
-        active_std = flow.get(
-            "active_std",
-            0.0
-        )
-
-        active_max = flow.get(
-            "active_max",
+        bytes_per_second = _safe_divide(
+            total_bytes,
             duration
         )
 
-        active_min = flow.get(
-            "active_min",
-            0.0
+
+        # ====================================================
+        # PACKET SIZE
+        # ====================================================
+
+        avg_packet_size = _safe_divide(
+            total_bytes,
+            packet_count
         )
 
-        idle_mean = flow.get(
-            "idle_mean",
-            0.0
+        min_packet_size = _safe_value(
+            flow.get(
+                "min_packet_size",
+                0
+            )
         )
 
-        idle_std = flow.get(
-            "idle_std",
-            0.0
+        max_packet_size = _safe_value(
+            flow.get(
+                "max_packet_size",
+                0
+            )
         )
 
-        idle_max = flow.get(
-            "idle_max",
-            0.0
+
+        # ====================================================
+        # FORWARD / BACKWARD
+        # ====================================================
+
+        avg_fwd_packet_size = _safe_divide(
+            fwd_bytes,
+            fwd_packet_count
         )
 
-        idle_min = flow.get(
-            "idle_min",
-            0.0
+        avg_bwd_packet_size = _safe_divide(
+            bwd_bytes,
+            bwd_packet_count
         )
 
-        # =========================================================
-        # WINDOW / SEGMENT INFORMATION
-        # =========================================================
-
-        init_win_forward = flow.get(
-            "init_win_bytes_forward",
-            0
+        fwd_bwd_packet_ratio = _safe_divide(
+            fwd_packet_count,
+            max(
+                bwd_packet_count,
+                1
+            )
         )
 
-        init_win_backward = flow.get(
-            "init_win_bytes_backward",
-            0
+        fwd_bwd_byte_ratio = _safe_divide(
+            fwd_bytes,
+            max(
+                bwd_bytes,
+                1
+            )
         )
 
-        act_data_pkt_fwd = flow.get(
-            "act_data_pkt_fwd",
-            fwd_packets
+
+        # ====================================================
+        # TCP FLAGS
+        # ====================================================
+
+        syn_count = int(
+            _safe_value(
+                flow.get(
+                    "syn_count",
+                    0
+                )
+            )
         )
 
-        min_seg_size_forward = flow.get(
-            "min_seg_size_forward",
-            0
+        ack_count = int(
+            _safe_value(
+                flow.get(
+                    "ack_count",
+                    0
+                )
+            )
         )
 
-        # =========================================================
-        # BULK FEATURES
-        # =========================================================
-
-        fwd_avg_bytes_bulk = flow.get(
-            "fwd_avg_bytes_bulk",
-            0
+        rst_count = int(
+            _safe_value(
+                flow.get(
+                    "rst_count",
+                    0
+                )
+            )
         )
 
-        fwd_avg_packets_bulk = flow.get(
-            "fwd_avg_packets_bulk",
-            0
+        fin_count = int(
+            _safe_value(
+                flow.get(
+                    "fin_count",
+                    0
+                )
+            )
         )
 
-        fwd_avg_bulk_rate = flow.get(
-            "fwd_avg_bulk_rate",
-            0
+        psh_count = int(
+            _safe_value(
+                flow.get(
+                    "psh_count",
+                    0
+                )
+            )
         )
 
-        bwd_avg_bytes_bulk = flow.get(
-            "bwd_avg_bytes_bulk",
-            0
+        urg_count = int(
+            _safe_value(
+                flow.get(
+                    "urg_count",
+                    0
+                )
+            )
         )
 
-        bwd_avg_packets_bulk = flow.get(
-            "bwd_avg_packets_bulk",
-            0
+
+        # ====================================================
+        # TCP FLAG RATES
+        # ====================================================
+
+        syn_rate = _safe_divide(
+            syn_count,
+            duration
         )
 
-        bwd_avg_bulk_rate = flow.get(
-            "bwd_avg_bulk_rate",
-            0
+        ack_rate = _safe_divide(
+            ack_count,
+            duration
         )
 
-        # =========================================================
-        # SUBFLOW FEATURES
-        # =========================================================
-
-        subflow_fwd_packets = flow.get(
-            "subflow_fwd_packets",
-            fwd_packets
+        rst_rate = _safe_divide(
+            rst_count,
+            duration
         )
 
-        subflow_fwd_bytes = flow.get(
-            "subflow_fwd_bytes",
-            fwd_bytes
+        fin_rate = _safe_divide(
+            fin_count,
+            duration
         )
 
-        subflow_bwd_packets = flow.get(
-            "subflow_bwd_packets",
-            bwd_packets
+
+        # ====================================================
+        # IAT
+        # ====================================================
+
+        iat_count = int(
+            _safe_value(
+                flow.get(
+                    "iat_count",
+                    0
+                )
+            )
         )
 
-        subflow_bwd_bytes = flow.get(
-            "subflow_bwd_bytes",
-            bwd_bytes
+        iat_sum = _safe_value(
+            flow.get(
+                "iat_sum",
+                0
+            )
         )
 
-        # =========================================================
-        # SEGMENT SIZE
-        # =========================================================
-
-        avg_fwd_segment_size = (
-            fwd_bytes / fwd_packets
-            if fwd_packets > 0
-            else 0.0
+        avg_iat = _safe_divide(
+            iat_sum,
+            iat_count
         )
 
-        avg_bwd_segment_size = (
-            bwd_bytes / bwd_packets
-            if bwd_packets > 0
-            else 0.0
+        min_iat = _safe_value(
+            flow.get(
+                "iat_min",
+                0
+            )
         )
 
-        # =========================================================
-        # FEATURES — EXACT MODEL SCHEMA
-        # =========================================================
+        max_iat = _safe_value(
+            flow.get(
+                "iat_max",
+                0
+            )
+        )
 
-        features = {
 
-            "Destination Port":
-                destination_port,
+        # ====================================================
+        # SCAN FEATURES
+        # ====================================================
+
+                # ====================================================
+        # SOURCE-WIDE SCAN FEATURES
+        #
+        # These represent accumulated scan behavior from the
+        # source IP, rather than only the current flow.
+        # ====================================================
+
+        scan_unique_ports = int(
+            _safe_value(
+                flow.get(
+                    "source_scan_unique_ports",
+                    0
+                )
+            )
+        )
+
+        scan_attempts = int(
+            _safe_value(
+                flow.get(
+                    "source_scan_attempts",
+                    0
+                )
+            )
+        )
+
+        scan_syn_count = int(
+            _safe_value(
+                flow.get(
+                    "source_scan_syn_count",
+                    0
+                )
+            )
+        )
+
+
+        # ====================================================
+        # SCAN RATES
+        # ====================================================
+
+        scan_port_rate = _safe_divide(
+            scan_unique_ports,
+            duration
+        )
+
+        scan_attempt_rate = _safe_divide(
+            scan_attempts,
+            duration
+        )
+
+        scan_syn_rate = _safe_divide(
+            scan_syn_count,
+            duration
+        )
+
+
+        # ====================================================
+        # TOKEN FEATURES
+        # ====================================================
+
+        packet_tokens_remaining = _safe_value(
+            flow.get(
+                "packet_tokens_remaining",
+                0
+            )
+        )
+
+        byte_tokens_remaining = _safe_value(
+            flow.get(
+                "byte_tokens_remaining",
+                0
+            )
+        )
+
+        packet_token_exceeded = int(
+            _safe_value(
+                flow.get(
+                    "packet_token_exceeded",
+                    0
+                )
+            )
+        )
+
+        byte_token_exceeded = int(
+            _safe_value(
+                flow.get(
+                    "byte_token_exceeded",
+                    0
+                )
+            )
+        )
+
+        packet_token_usage = _safe_value(
+            flow.get(
+                "packet_token_usage",
+                0
+            )
+        )
+
+        byte_token_usage = _safe_value(
+            flow.get(
+                "byte_token_usage",
+                0
+            )
+        )
+
+
+        # ====================================================
+        # TOKEN EXHAUSTION
+        # ====================================================
+
+        packet_bucket_exhausted = (
+            1
+            if packet_token_exceeded > 0
+            else 0
+        )
+
+        byte_bucket_exhausted = (
+            1
+            if byte_token_exceeded > 0
+            else 0
+        )
+
+
+        # ====================================================
+        # TCP BEHAVIOR RATIOS
+        # ====================================================
+
+        syn_ack_ratio = _safe_divide(
+            syn_count,
+            max(
+                ack_count,
+                1
+            )
+        )
+
+        rst_syn_ratio = _safe_divide(
+            rst_count,
+            max(
+                syn_count,
+                1
+            )
+        )
+
+        fin_syn_ratio = _safe_divide(
+            fin_count,
+            max(
+                syn_count,
+                1
+            )
+        )
+
+
+        # ====================================================
+        # RETURN FEATURES
+        # ====================================================
+
+        return {
+
+            # ----------------------------------------------
+            # FLOW
+            # ----------------------------------------------
 
             "Flow Duration":
                 duration,
 
             "Total Fwd Packets":
-                fwd_packets,
+                fwd_packet_count,
 
             "Total Backward Packets":
-                bwd_packets,
+                bwd_packet_count,
 
             "Total Length of Fwd Packets":
                 fwd_bytes,
@@ -401,221 +540,222 @@ class NetFlowFeatureExtractor:
             "Total Length of Bwd Packets":
                 bwd_bytes,
 
-            "Fwd Packet Length Max":
-                fwd_max,
 
-            "Fwd Packet Length Min":
-                fwd_min,
+            # ----------------------------------------------
+            # PACKET SIZE
+            # ----------------------------------------------
 
-            "Fwd Packet Length Mean":
-                fwd_mean,
-
-            "Fwd Packet Length Std":
-                fwd_std,
-
-            "Bwd Packet Length Max":
-                bwd_max,
-
-            "Bwd Packet Length Min":
-                bwd_min,
-
-            "Bwd Packet Length Mean":
-                bwd_mean,
-
-            "Bwd Packet Length Std":
-                bwd_std,
-
-            "Flow Bytes/s":
-                flow_bytes_per_second,
-
-            "Flow Packets/s":
-                flow_packets_per_second,
-
-            "Flow IAT Mean":
-                flow_iat_mean,
-
-            "Flow IAT Std":
-                flow_iat_std,
-
-            "Flow IAT Max":
-                flow_iat_max,
-
-            "Flow IAT Min":
-                flow_iat_min,
-
-            "Fwd IAT Total":
-                fwd_iat_total,
-
-            "Fwd IAT Mean":
-                fwd_iat_mean,
-
-            "Fwd IAT Std":
-                fwd_iat_std,
-
-            "Fwd IAT Max":
-                fwd_iat_max,
-
-            "Fwd IAT Min":
-                fwd_iat_min,
-
-            "Bwd IAT Total":
-                bwd_iat_total,
-
-            "Bwd IAT Mean":
-                bwd_iat_mean,
-
-            "Bwd IAT Std":
-                bwd_iat_std,
-
-            "Bwd IAT Max":
-                bwd_iat_max,
-
-            "Bwd IAT Min":
-                bwd_iat_min,
-
-            "Fwd PSH Flags":
-                fwd_psh,
-
-            "Bwd PSH Flags":
-                bwd_psh,
-
-            "Fwd URG Flags":
-                fwd_urg,
-
-            "Bwd URG Flags":
-                bwd_urg,
-
-            "Fwd Header Length":
-                fwd_header_length,
-
-            "Bwd Header Length":
-                bwd_header_length,
-
-            "Fwd Packets/s":
-                fwd_packets_per_second,
-
-            "Bwd Packets/s":
-                bwd_packets_per_second,
+            "Average Packet Size":
+                avg_packet_size,
 
             "Min Packet Length":
-                packet_min,
+                min_packet_size,
 
             "Max Packet Length":
-                packet_max,
+                max_packet_size,
 
-            "Packet Length Mean":
-                packet_mean,
+            "Avg Fwd Packet Size":
+                avg_fwd_packet_size,
 
-            "Packet Length Std":
-                packet_std,
+            "Avg Bwd Packet Size":
+                avg_bwd_packet_size,
 
-            "Packet Length Variance":
-                packet_variance,
 
-            "FIN Flag Count":
-                fin_count,
+            # ----------------------------------------------
+            # RATES
+            # ----------------------------------------------
+
+            "Flow Packets/s":
+                packets_per_second,
+
+            "Flow Bytes/s":
+                bytes_per_second,
+
+
+            # ----------------------------------------------
+            # TCP FLAGS
+            # ----------------------------------------------
 
             "SYN Flag Count":
                 syn_count,
 
+            "ACK Flag Count":
+                ack_count,
+
             "RST Flag Count":
                 rst_count,
+
+            "FIN Flag Count":
+                fin_count,
 
             "PSH Flag Count":
                 psh_count,
 
-            "ACK Flag Count":
-                ack_count,
-
             "URG Flag Count":
                 urg_count,
 
-            "CWE Flag Count":
-                cwe_count,
 
-            "ECE Flag Count":
-                ece_count,
+            # ----------------------------------------------
+            # FLAG RATES
+            # ----------------------------------------------
 
-            "Down/Up Ratio":
-                down_up_ratio,
+            "SYN Rate":
+                syn_rate,
 
-            "Average Packet Size":
-                packet_mean,
+            "ACK Rate":
+                ack_rate,
 
-            "Avg Fwd Segment Size":
-                avg_fwd_segment_size,
+            "RST Rate":
+                rst_rate,
 
-            "Avg Bwd Segment Size":
-                avg_bwd_segment_size,
+            "FIN Rate":
+                fin_rate,
 
-            "Fwd Header Length.1":
-                fwd_header_length,
 
-            "Fwd Avg Bytes/Bulk":
-                fwd_avg_bytes_bulk,
+            # ----------------------------------------------
+            # IAT
+            # ----------------------------------------------
 
-            "Fwd Avg Packets/Bulk":
-                fwd_avg_packets_bulk,
+            "IAT Count":
+                iat_count,
 
-            "Fwd Avg Bulk Rate":
-                fwd_avg_bulk_rate,
+            "Average IAT":
+                avg_iat,
 
-            "Bwd Avg Bytes/Bulk":
-                bwd_avg_bytes_bulk,
+            "Min IAT":
+                min_iat,
 
-            "Bwd Avg Packets/Bulk":
-                bwd_avg_packets_bulk,
+            "Max IAT":
+                max_iat,
 
-            "Bwd Avg Bulk Rate":
-                bwd_avg_bulk_rate,
 
-            "Subflow Fwd Packets":
-                subflow_fwd_packets,
+            # ----------------------------------------------
+            # DIRECTION
+            # ----------------------------------------------
 
-            "Subflow Fwd Bytes":
-                subflow_fwd_bytes,
+            "Fwd/Bwd Packet Ratio":
+                fwd_bwd_packet_ratio,
 
-            "Subflow Bwd Packets":
-                subflow_bwd_packets,
+            "Fwd/Bwd Byte Ratio":
+                fwd_bwd_byte_ratio,
 
-            "Subflow Bwd Bytes":
-                subflow_bwd_bytes,
 
-            "Init_Win_bytes_forward":
-                init_win_forward,
+            # ----------------------------------------------
+            # SCAN
+            # ----------------------------------------------
 
-            "Init_Win_bytes_backward":
-                init_win_backward,
+            "Unique Destination Ports":
+                scan_unique_ports,
 
-            "act_data_pkt_fwd":
-                act_data_pkt_fwd,
+            "Scan Attempts":
+                scan_attempts,
 
-            "min_seg_size_forward":
-                min_seg_size_forward,
+            "Scan SYN Count":
+                scan_syn_count,
 
-            "Active Mean":
-                active_mean,
+            "Scan Port Rate":
+                scan_port_rate,
 
-            "Active Std":
-                active_std,
+            "Scan Attempt Rate":
+                scan_attempt_rate,
 
-            "Active Max":
-                active_max,
+            "Scan SYN Rate":
+                scan_syn_rate,
 
-            "Active Min":
-                active_min,
 
-            "Idle Mean":
-                idle_mean,
+            # ----------------------------------------------
+            # TCP BEHAVIOR
+            # ----------------------------------------------
 
-            "Idle Std":
-                idle_std,
+            "SYN/ACK Ratio":
+                syn_ack_ratio,
 
-            "Idle Max":
-                idle_max,
+            "RST/SYN Ratio":
+                rst_syn_ratio,
 
-            "Idle Min":
-                idle_min
+            "FIN/SYN Ratio":
+                fin_syn_ratio,
+
+
+            # ----------------------------------------------
+            # TOKEN SYSTEM
+            # ----------------------------------------------
+
+            "Packet Tokens Remaining":
+                packet_tokens_remaining,
+
+            "Byte Tokens Remaining":
+                byte_tokens_remaining,
+
+            "Packet Token Usage":
+                packet_token_usage,
+
+            "Byte Token Usage":
+                byte_token_usage,
+
+            "Packet Token Exceeded":
+                packet_token_exceeded,
+
+            "Byte Token Exceeded":
+                byte_token_exceeded,
+
+            "Packet Bucket Exhausted":
+                packet_bucket_exhausted,
+
+            "Byte Bucket Exhausted":
+                byte_bucket_exhausted,
+
+
+            # ----------------------------------------------
+            # COMPATIBILITY FEATURES
+            # ----------------------------------------------
+
+            "duration":
+                duration,
+
+            "packet_count":
+                packet_count,
+
+            "total_bytes":
+                total_bytes,
+
+            "avg_packet_size":
+                avg_packet_size,
+
+            "packets_per_second":
+                packets_per_second,
+
+            "bytes_per_second":
+                bytes_per_second,
+
+            "scan_unique_ports":
+                scan_unique_ports,
+
+            "scan_attempts":
+                scan_attempts,
+
+            "scan_syn_count":
+                scan_syn_count
         }
 
-        return features
+
+# ============================================================
+# FUNCTION COMPATIBILITY
+# ============================================================
+
+def extract_netflow_features(flow):
+
+    extractor = NetFlowFeatureExtractor()
+
+    return extractor.extract(
+        flow
+    )
+
+
+def extract_features(flow):
+
+    extractor = NetFlowFeatureExtractor()
+
+    return extractor.extract(
+        flow
+    )

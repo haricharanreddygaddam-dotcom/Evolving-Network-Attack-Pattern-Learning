@@ -1,932 +1,2788 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
+
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>AI-Driven Network Defence</title>
+
+    <meta
+        name="viewport"
+        content="width=device-width, initial-scale=1.0"
+    >
+
+    <title>
+        AI-Driven Network Defence
+    </title>
+
+
+    <!-- ========================================================
+         CHART.JS
+         ======================================================== -->
 
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+
+    <!-- ========================================================
+         SOCKET.IO
+         ======================================================== -->
+
     <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
 
-    <link rel="stylesheet"
-          href="{{ url_for('static', filename='css/style.css') }}">
+
+    <!-- ========================================================
+         MAIN CSS
+         ======================================================== -->
+
+    <link
+        rel="stylesheet"
+        href="{{ url_for('static', filename='css/style.css') }}"
+    >
+
 </head>
 
+
 <body>
+
 <div class="app-shell">
 
+
+    <!-- ========================================================
+         SIDEBAR
+         ======================================================== -->
+
     <aside class="sidebar">
+
+
+        <!-- BRAND -->
+
         <div class="brand">
-            <div class="brand-icon">🛡</div>
-            <div>
-                <div class="brand-title">AI-DRIVEN</div>
-                <div class="brand-subtitle">NETWORK DEFENCE</div>
+
+            <div class="brand-icon">
+                🛡
             </div>
+
+            <div>
+
+                <div class="brand-title">
+                    AI-DRIVEN
+                </div>
+
+                <div class="brand-subtitle">
+                    NETWORK DEFENCE
+                </div>
+
+            </div>
+
         </div>
+
+
+        <!-- SYSTEM STATUS -->
 
         <div class="system-pill">
+
             <span class="status-dot"></span>
-            <span id="system-status">SYSTEM OPERATIONAL</span>
+
+            <span id="system-status">
+                SYSTEM OPERATIONAL
+            </span>
+
         </div>
+
+
+        <!-- NAVIGATION -->
 
         <nav class="nav">
-            <div class="nav-label">SECURITY OPERATIONS</div>
-            <a class="nav-item active" href="#command-center">◉ <span>Command Center</span></a>
-            <a class="nav-item" href="#live-monitor">◈ <span>Live Monitor</span></a>
-            <a class="nav-item" href="#ai-analysis">✦ <span>AI Analysis</span></a>
-            <a class="nav-item" href="#detected-threats">⚠ <span>Incidents</span></a>
-            <a class="nav-item" href="#threat-intel">◎ <span>Threat Intelligence</span></a>
-            <a class="nav-item" href="#network-map">⌁ <span>Network Map</span></a>
-            <a class="nav-item" href="#analytics">▥ <span>Analytics</span></a>
 
-            <div class="nav-label">SYSTEM</div>
-            <a class="nav-item" href="#settings">⚙ <span>Settings</span></a>
+
+            <div class="nav-label">
+                SECURITY OPERATIONS
+            </div>
+
+
+            <a
+                class="nav-item active"
+                href="#command-center"
+            >
+                ◉
+                <span>
+                    Command Center
+                </span>
+            </a>
+
+
+            <a
+                class="nav-item"
+                href="#live-monitor"
+            >
+                ◈
+                <span>
+                    Live Monitor
+                </span>
+            </a>
+
+
+            <a
+                class="nav-item"
+                href="#ai-analysis-page"
+            >
+                ✦
+                <span>
+                    AI Analysis
+                </span>
+            </a>
+
+
+            <a
+                class="nav-item"
+                href="#detected-threats"
+            >
+                ⚠
+                <span>
+                    Incidents
+                </span>
+            </a>
+
+
+            <a
+                class="nav-item"
+                href="#threat-intel"
+            >
+                ◎
+                <span>
+                    Threat Intelligence
+                </span>
+            </a>
+
+
+            <a
+                class="nav-item"
+                href="#network-map"
+            >
+                ⌁
+                <span>
+                    Network Map
+                </span>
+            </a>
+
+
+            <a
+                class="nav-item"
+                href="#analytics"
+            >
+                ▥
+                <span>
+                    Analytics
+                </span>
+            </a>
+
+
+            <div class="nav-label">
+                SYSTEM
+            </div>
+
+
+            <a
+                class="nav-item"
+                href="#settings"
+            >
+                ⚙
+                <span>
+                    Settings
+                </span>
+            </a>
+
+
         </nav>
 
+
+        <!-- SIDEBAR FOOTER -->
+
         <div class="sidebar-footer">
+
+
             <div class="engine-box">
-                <div class="engine-title">AI DEFENCE ENGINE</div>
-                <div class="engine-row"><span>Learning Bot</span><b>ONLINE</b></div>
-                <div class="engine-row"><span>Guardian Bot</span><b>ONLINE</b></div>
-                <div class="engine-row"><span>Threat Intel</span><b>ACTIVE</b></div>
+
+
+                <div class="engine-title">
+                    AI DEFENCE ENGINE
+                </div>
+
+
+                <div class="engine-row">
+
+                    <span>
+                        Learning Bot
+                    </span>
+
+                    <b>
+                        ONLINE
+                    </b>
+
+                </div>
+
+
+                <div class="engine-row">
+
+                    <span>
+                        Guardian Bot
+                    </span>
+
+                    <b>
+                        ONLINE
+                    </b>
+
+                </div>
+
+
+                <div class="engine-row">
+
+                    <span>
+                        Threat Intel
+                    </span>
+
+                    <b>
+                        ACTIVE
+                    </b>
+
+                </div>
+
+
             </div>
+
+
         </div>
+
+
     </aside>
+
+
+    <!-- ========================================================
+         MAIN CONTENT
+         ======================================================== -->
 
     <main class="main-content">
 
+
+        <!-- ====================================================
+             TOP BAR
+             ==================================================== -->
+
         <header class="topbar">
+
+
             <div>
-                <div class="eyebrow">SECURITY OPERATIONS CENTER</div>
-                <h1>Command Center</h1>
-                <p>AI-powered network monitoring, prediction and threat neutralization.</p>
+
+                <div class="eyebrow">
+                    SECURITY OPERATIONS CENTER
+                </div>
+
+
+                <h1>
+                    Command Center
+                </h1>
+
+
+                <p>
+                    AI-powered network monitoring,
+                    prediction and threat neutralization.
+                </p>
+
             </div>
+
+
             <div class="topbar-right">
-                <div class="live-badge"><span class="status-dot"></span> LIVE</div>
-                <div class="clock" id="live-clock">--:--:--</div>
+
+
+                <div class="live-badge">
+
+                    <span class="status-dot"></span>
+
+                    LIVE
+
+                </div>
+
+
+                <div
+                    class="clock"
+                    id="live-clock"
+                >
+                    --:--:--
+                </div>
+
+
             </div>
+
+
         </header>
 
-        <section id="command-center" class="section">
+
+
+        <!-- ====================================================
+             COMMAND CENTER
+             ==================================================== -->
+
+        <section
+            id="command-center"
+            class="section"
+        >
+
+
+            <!-- SECTION HEADING -->
 
             <div class="section-heading">
+
+
                 <div>
-                    <span class="section-kicker">OVERVIEW</span>
-                    <h2>Security Posture</h2>
+
+                    <span class="section-kicker">
+                        OVERVIEW
+                    </span>
+
+
+                    <h2>
+                        Security Posture
+                    </h2>
+
                 </div>
-                <span class="refresh-label">REAL-TIME TELEMETRY</span>
+
+
+                <span class="refresh-label">
+                    REAL-TIME TELEMETRY
+                </span>
+
+
             </div>
+
+
+
+            <!-- =================================================
+                 METRICS
+                 ================================================= -->
 
             <div class="metric-grid">
+
+
+                <!-- AI RISK -->
+
                 <div class="metric-card risk-card">
-                    <div class="metric-top"><span>AI RISK SCORE</span><span class="metric-icon">◉</span></div>
-                    <div class="metric-value" id="risk-score">--</div>
-                    <div class="metric-meta"><span id="risk-state">Awaiting telemetry</span></div>
+
+
+                    <div class="metric-top">
+
+                        <span>
+                            AI RISK SCORE
+                        </span>
+
+                        <span class="metric-icon">
+                            ◉
+                        </span>
+
+                    </div>
+
+
+                    <div
+                        class="metric-value"
+                        id="risk-score"
+                    >
+                        --
+                    </div>
+
+
+                    <div class="metric-meta">
+
+                        <span id="risk-state">
+                            Awaiting telemetry
+                        </span>
+
+                    </div>
+
+
                 </div>
+
+
+
+                <!-- PACKETS -->
 
                 <div class="metric-card">
-                    <div class="metric-top"><span>PACKETS ANALYZED</span><span class="metric-icon">◌</span></div>
-                    <div class="metric-value" id="packet-count">0</div>
-                    <div class="metric-meta">Live network traffic</div>
+
+
+                    <div class="metric-top">
+
+                        <span>
+                            PACKETS ANALYZED
+                        </span>
+
+                        <span class="metric-icon">
+                            ◌
+                        </span>
+
+                    </div>
+
+
+                    <div
+                        class="metric-value"
+                        id="packet-count"
+                    >
+                        0
+                    </div>
+
+
+                    <div class="metric-meta">
+                        Live network traffic
+                    </div>
+
+
                 </div>
+
+
+
+                <!-- THREATS -->
 
                 <div class="metric-card threat-card">
-                    <div class="metric-top"><span>THREATS DETECTED</span><span class="metric-icon">⚠</span></div>
-                    <div class="metric-value" id="threat-count">0</div>
-                    <div class="metric-meta">Security events</div>
+
+
+                    <div class="metric-top">
+
+                        <span>
+                            THREATS DETECTED
+                        </span>
+
+                        <span class="metric-icon">
+                            ⚠
+                        </span>
+
+                    </div>
+
+
+                    <div
+                        class="metric-value"
+                        id="threat-count"
+                    >
+                        0
+                    </div>
+
+
+                    <div class="metric-meta">
+                        Security events
+                    </div>
+
+
                 </div>
+
+
+
+                <!-- NEUTRALIZED -->
 
                 <div class="metric-card protected-card">
-                    <div class="metric-top"><span>THREATS NEUTRALIZED</span><span class="metric-icon">✓</span></div>
-                    <div class="metric-value" id="blocked-count">0</div>
-                    <div class="metric-meta">Defender actions</div>
+
+
+                    <div class="metric-top">
+
+                        <span>
+                            THREATS NEUTRALIZED
+                        </span>
+
+                        <span class="metric-icon">
+                            ✓
+                        </span>
+
+                    </div>
+
+
+                    <div
+                        class="metric-value"
+                        id="blocked-count"
+                    >
+                        0
+                    </div>
+
+
+                    <div class="metric-meta">
+                        Defender actions
+                    </div>
+
+
                 </div>
+
+
             </div>
+
+
+
+            <!-- =================================================
+                 COMMAND CENTER GRID
+                 ================================================= -->
 
             <div class="dashboard-grid">
-                <div class="panel large-panel" id="live-monitor">
+
+
+                <!-- NETWORK ACTIVITY -->
+
+                <div
+                    class="panel large-panel"
+                    id="live-monitor"
+                >
+
+
                     <div class="panel-header">
+
+
                         <div>
-                            <span class="section-kicker">LIVE TELEMETRY</span>
-                            <h3>Network Activity</h3>
+
+                            <span class="section-kicker">
+                                LIVE TELEMETRY
+                            </span>
+
+
+                            <h3>
+                                Network Activity
+                            </h3>
+
                         </div>
-                        <span class="live-indicator"><span class="status-dot"></span> STREAMING</span>
+
+
+                        <span class="live-indicator">
+
+                            <span class="status-dot"></span>
+
+                            STREAMING
+
+                        </span>
+
+
                     </div>
+
+
                     <div class="chart-wrap">
-                        <canvas id="packetChart"></canvas>
+
+                        <canvas
+                            id="packetChart"
+                        ></canvas>
+
                     </div>
+
+
                 </div>
 
-                <div class="panel ai-panel" id="ai-analysis">
+
+
+                <!-- =================================================
+                     AI THREAT ENGINE
+                     ================================================= -->
+
+                <div
+                    class="panel ai-panel"
+                    id="ai-analysis"
+                >
+
+
                     <div class="panel-header">
+
+
                         <div>
-                            <span class="section-kicker">PREDICTIVE DEFENCE</span>
-                            <h3>AI Threat Engine</h3>
+
+                            <span class="section-kicker">
+                                PREDICTIVE DEFENCE
+                            </span>
+
+
+                            <h3>
+                                AI Threat Engine
+                            </h3>
+
                         </div>
-                        <span class="ai-tag">AI</span>
+
+
+                        <span class="ai-tag">
+                            AI
+                        </span>
+
+
                     </div>
+
+
+
+                    <!-- PREDICTION -->
 
                     <div class="prediction-box">
-                        <div class="prediction-label">CURRENT ASSESSMENT</div>
-                        <div class="prediction-value" id="ai-prediction">NO ACTIVE PREDICTION</div>
-                        <div class="confidence-row">
-                            <span>Confidence</span>
-                            <strong id="ai-confidence">--%</strong>
+
+
+                        <div class="prediction-label">
+                            CURRENT ASSESSMENT
                         </div>
-                        <div class="progress"><span id="ai-confidence-bar" style="width:0%"></span></div>
+
+
+                        <div
+                            class="prediction-value"
+                            id="ai-prediction"
+                        >
+                            NO ACTIVE PREDICTION
+                        </div>
+
+
+                        <div class="confidence-row">
+
+
+                            <span>
+                                Confidence
+                            </span>
+
+
+                            <strong id="ai-confidence">
+                                --%
+                            </strong>
+
+
+                        </div>
+
+
+                        <div class="progress">
+
+
+                            <span
+                                id="ai-confidence-bar"
+                                style="width:0%"
+                            ></span>
+
+
+                        </div>
+
+
                     </div>
+
+
+
+                    <!-- AI STATS -->
 
                     <div class="ai-stats">
-                        <div><span>Risk</span><b id="ai-risk">--</b></div>
-                        <div><span>Action</span><b id="ai-action">MONITOR</b></div>
-                        <div><span>Model</span><b>HYBRID AI</b></div>
+
+
+                        <div>
+
+                            <span>
+                                Risk
+                            </span>
+
+                            <b id="ai-risk">
+                                --
+                            </b>
+
+                        </div>
+
+
+                        <div>
+
+                            <span>
+                                Action
+                            </span>
+
+                            <b id="ai-action">
+                                MONITOR
+                            </b>
+
+                        </div>
+
+
+                        <div>
+
+                            <span>
+                                Model
+                            </span>
+
+                            <b id="ai-model">
+                                HYBRID AI
+                            </b>
+
+                        </div>
+
+
                     </div>
+
+
                 </div>
+
+
             </div>
+
+
         </section>
-        <!-- ============================================================
-     AI THREAT ANALYSIS
-     ============================================================ -->
-
-<section class="section" id="ai-analysis-page">
-
-    <div class="section-heading">
-
-        <div>
-            <span class="section-kicker">
-                ARTIFICIAL INTELLIGENCE
-            </span>
-
-            <h2>
-                AI Threat Analysis
-            </h2>
-        </div>
-
-        <span class="live-indicator">
-            <span class="status-dot"></span>
-            LIVE ANALYSIS
-        </span>
-
-    </div>
 
 
-    <!-- ========================================================
-         TOP AI METRICS
-         ======================================================== -->
 
-    <div class="metric-grid">
+        <!-- ====================================================
+             AI THREAT ANALYSIS
+             ==================================================== -->
 
-        <div class="metric-card">
-
-            <div class="metric-top">
-                <span>AI PREDICTION</span>
-                <span class="metric-icon">✦</span>
-            </div>
-
-            <div
-                class="metric-value ai-value"
-                id="analysis-prediction"
-            >
-                WAITING
-            </div>
-
-            <div
-                class="metric-meta"
-                id="analysis-attack"
-            >
-                No active threat
-            </div>
-
-        </div>
+        <section
+            class="section"
+            id="ai-analysis-page"
+        >
 
 
-        <div class="metric-card">
+            <div class="section-heading">
 
-            <div class="metric-top">
-                <span>AI CONFIDENCE</span>
-                <span class="metric-icon">◎</span>
-            </div>
-
-            <div
-                class="metric-value"
-                id="analysis-confidence"
-            >
-                --%
-            </div>
-
-            <div class="metric-meta">
-                Model confidence
-            </div>
-
-        </div>
-
-
-        <div class="metric-card">
-
-            <div class="metric-top">
-                <span>RISK SCORE</span>
-                <span class="metric-icon">⚠</span>
-            </div>
-
-            <div
-                class="metric-value"
-                id="analysis-risk"
-            >
-                --
-            </div>
-
-            <div
-                class="metric-meta"
-                id="analysis-severity"
-            >
-                Awaiting analysis
-            </div>
-
-        </div>
-
-
-        <div class="metric-card">
-
-            <div class="metric-top">
-                <span>DEFENDER ACTION</span>
-                <span class="metric-icon">🛡</span>
-            </div>
-
-            <div
-                class="metric-value"
-                id="analysis-action"
-            >
-                MONITOR
-            </div>
-
-            <div class="metric-meta">
-                Response decision
-            </div>
-
-        </div>
-
-    </div>
-
-
-    <!-- ========================================================
-         ATTACK + AI DECISION
-         ======================================================== -->
-
-    <div class="dashboard-grid analysis-grid">
-
-
-        <!-- ATTACK INFORMATION -->
-
-        <div class="panel">
-
-            <div class="panel-header">
 
                 <div>
+
                     <span class="section-kicker">
-                        NETWORK CONTEXT
+                        ARTIFICIAL INTELLIGENCE
                     </span>
 
-                    <h3>
-                        Attack Information
-                    </h3>
+
+                    <h2>
+                        AI Threat Analysis
+                    </h2>
+
                 </div>
 
-                <span class="panel-tag">
-                    LIVE
+
+                <span class="live-indicator">
+
+                    <span class="status-dot"></span>
+
+                    LIVE ANALYSIS
+
                 </span>
 
-            </div>
-
-
-            <div class="detail-grid">
-
-                <div class="detail-item">
-                    <span>Source IP</span>
-                    <strong id="analysis-source">
-                        -
-                    </strong>
-                </div>
-
-                <div class="detail-item">
-                    <span>Destination IP</span>
-                    <strong id="analysis-destination">
-                        -
-                    </strong>
-                </div>
-
-                <div class="detail-item">
-                    <span>Protocol</span>
-                    <strong id="analysis-protocol">
-                        -
-                    </strong>
-                </div>
-
-                <div class="detail-item">
-                    <span>Source Port</span>
-                    <strong id="analysis-src-port">
-                        -
-                    </strong>
-                </div>
-
-                <div class="detail-item">
-                    <span>Destination Port</span>
-                    <strong id="analysis-dst-port">
-                        -
-                    </strong>
-                </div>
-
-                <div class="detail-item">
-                    <span>Packet Size</span>
-                    <strong id="analysis-size">
-                        -
-                    </strong>
-                </div>
-
-            </div>
-
-        </div>
-
-
-        <!-- AI DECISION -->
-
-        <div class="panel">
-
-            <div class="panel-header">
-
-                <div>
-                    <span class="section-kicker">
-                        AI DECISION ENGINE
-                    </span>
-
-                    <h3>
-                        Prediction Details
-                    </h3>
-                </div>
-
-                <span class="ai-tag">
-                    AI
-                </span>
 
             </div>
 
 
-            <div class="decision-content">
 
-                <div class="decision-row">
+            <!-- =================================================
+                 TOP AI METRICS
+                 ================================================= -->
 
-                    <span>Prediction</span>
+            <div class="metric-grid">
 
-                    <strong
-                        id="decision-prediction"
+
+                <!-- PREDICTION -->
+
+                <div class="metric-card">
+
+
+                    <div class="metric-top">
+
+                        <span>
+                            AI PREDICTION
+                        </span>
+
+                        <span class="metric-icon">
+                            ✦
+                        </span>
+
+                    </div>
+
+
+                    <div
+                        class="metric-value ai-value"
+                        id="analysis-prediction"
                     >
-                        -
-                    </strong>
+                        WAITING
+                    </div>
+
+
+                    <div
+                        class="metric-meta"
+                        id="analysis-attack"
+                    >
+                        No active threat
+                    </div>
+
 
                 </div>
 
 
-                <div class="decision-row">
 
-                    <span>Confidence</span>
+                <!-- CONFIDENCE -->
 
-                    <strong
-                        id="decision-confidence"
-                    >
-                        -%
-                    </strong>
-
-                </div>
+                <div class="metric-card">
 
 
-                <div class="decision-row">
-
-                    <span>Risk Score</span>
-
-                    <strong
-                        id="decision-risk"
-                    >
-                        -
-                    </strong>
-
-                </div>
-
-
-                <div class="decision-row">
-
-                    <span>Recommended Action</span>
-
-                    <strong
-                        id="decision-action"
-                    >
-                        MONITOR
-                    </strong>
-
-                </div>
-
-
-                <div class="confidence-container">
-
-                    <div class="confidence-label">
+                    <div class="metric-top">
 
                         <span>
                             AI CONFIDENCE
                         </span>
 
-                        <span
-                            id="decision-confidence-label"
-                        >
-                            0%
+                        <span class="metric-icon">
+                            ◎
                         </span>
 
                     </div>
 
-                    <div class="progress">
 
-                        <span
-                            id="decision-confidence-bar"
-                            style="width:0%"
-                        ></span>
-
+                    <div
+                        class="metric-value"
+                        id="analysis-confidence"
+                    >
+                        --%
                     </div>
+
+
+                    <div class="metric-meta">
+                        Model confidence
+                    </div>
+
 
                 </div>
 
+
+
+                <!-- RISK -->
+
+                <div class="metric-card">
+
+
+                    <div class="metric-top">
+
+                        <span>
+                            RISK SCORE
+                        </span>
+
+                        <span class="metric-icon">
+                            ⚠
+                        </span>
+
+                    </div>
+
+
+                    <div
+                        class="metric-value"
+                        id="analysis-risk"
+                    >
+                        --
+                    </div>
+
+
+                    <div
+                        class="metric-meta"
+                        id="analysis-severity"
+                    >
+                        Awaiting analysis
+                    </div>
+
+
+                </div>
+
+
+
+                <!-- ACTION -->
+
+                <div class="metric-card">
+
+
+                    <div class="metric-top">
+
+                        <span>
+                            DEFENDER ACTION
+                        </span>
+
+                        <span class="metric-icon">
+                            🛡
+                        </span>
+
+                    </div>
+
+
+                    <div
+                        class="metric-value"
+                        id="analysis-action"
+                    >
+                        MONITOR
+                    </div>
+
+
+                    <div class="metric-meta">
+                        Response decision
+                    </div>
+
+
+                </div>
+
+
             </div>
 
-        </div>
-
-    </div>
 
 
-    <!-- ========================================================
-         WHY AI FLAGGED
-         ======================================================== -->
+            <!-- =================================================
+                 ATTACK + DECISION
+                 ================================================= -->
 
-    <div class="panel analysis-panel">
+            <div class="dashboard-grid analysis-grid">
 
-        <div class="panel-header">
 
-            <div>
-                <span class="section-kicker">
-                    EXPLAINABLE AI
-                </span>
+                <!-- ATTACK INFORMATION -->
 
-                <h3>
-                    Why AI Flagged This Traffic
-                </h3>
+                <div class="panel">
+
+
+                    <div class="panel-header">
+
+
+                        <div>
+
+                            <span class="section-kicker">
+                                NETWORK CONTEXT
+                            </span>
+
+
+                            <h3>
+                                Attack Information
+                            </h3>
+
+                        </div>
+
+
+                        <span class="panel-tag">
+                            LIVE
+                        </span>
+
+
+                    </div>
+
+
+                    <div class="detail-grid">
+
+
+                        <div class="detail-item">
+
+                            <span>
+                                Source IP
+                            </span>
+
+                            <strong id="analysis-source">
+                                -
+                            </strong>
+
+                        </div>
+
+
+                        <div class="detail-item">
+
+                            <span>
+                                Destination IP
+                            </span>
+
+                            <strong id="analysis-destination">
+                                -
+                            </strong>
+
+                        </div>
+
+
+                        <div class="detail-item">
+
+                            <span>
+                                Protocol
+                            </span>
+
+                            <strong id="analysis-protocol">
+                                -
+                            </strong>
+
+                        </div>
+
+
+                        <div class="detail-item">
+
+                            <span>
+                                Source Port
+                            </span>
+
+                            <strong id="analysis-src-port">
+                                -
+                            </strong>
+
+                        </div>
+
+
+                        <div class="detail-item">
+
+                            <span>
+                                Destination Port
+                            </span>
+
+                            <strong id="analysis-dst-port">
+                                -
+                            </strong>
+
+                        </div>
+
+
+                        <div class="detail-item">
+
+                            <span>
+                                Packet Size
+                            </span>
+
+                            <strong id="analysis-size">
+                                -
+                            </strong>
+
+                        </div>
+
+
+                    </div>
+
+
+                </div>
+
+
+
+                <!-- AI DECISION -->
+
+                <div class="panel">
+
+
+                    <div class="panel-header">
+
+
+                        <div>
+
+                            <span class="section-kicker">
+                                AI DECISION ENGINE
+                            </span>
+
+
+                            <h3>
+                                Prediction Details
+                            </h3>
+
+                        </div>
+
+
+                        <span class="ai-tag">
+                            AI
+                        </span>
+
+
+                    </div>
+
+
+                    <div class="decision-content">
+
+
+                        <div class="decision-row">
+
+                            <span>
+                                Prediction
+                            </span>
+
+                            <strong id="decision-prediction">
+                                -
+                            </strong>
+
+                        </div>
+
+
+                        <div class="decision-row">
+
+                            <span>
+                                Confidence
+                            </span>
+
+                            <strong id="decision-confidence">
+                                -%
+                            </strong>
+
+                        </div>
+
+
+                        <div class="decision-row">
+
+                            <span>
+                                Risk Score
+                            </span>
+
+                            <strong id="decision-risk">
+                                -
+                            </strong>
+
+                        </div>
+
+
+                        <div class="decision-row">
+
+                            <span>
+                                Recommended Action
+                            </span>
+
+                            <strong id="decision-action">
+                                MONITOR
+                            </strong>
+
+                        </div>
+
+
+                        <div class="confidence-container">
+
+
+                            <div class="confidence-label">
+
+                                <span>
+                                    AI CONFIDENCE
+                                </span>
+
+                                <span
+                                    id="decision-confidence-label"
+                                >
+                                    0%
+                                </span>
+
+                            </div>
+
+
+                            <div class="progress">
+
+                                <span
+                                    id="decision-confidence-bar"
+                                    style="width:0%"
+                                ></span>
+
+                            </div>
+
+
+                        </div>
+
+
+                    </div>
+
+
+                </div>
+
+
             </div>
 
-            <span class="panel-tag">
-                XAI
-            </span>
-
-        </div>
 
 
-        <div
-            class="explanation"
-            id="ai-explanation"
+            <!-- =================================================
+                 EXPLAINABLE AI
+                 ================================================= -->
+
+            <div class="panel analysis-panel">
+
+
+                <div class="panel-header">
+
+
+                    <div>
+
+                        <span class="section-kicker">
+                            EXPLAINABLE AI
+                        </span>
+
+
+                        <h3>
+                            Why AI Flagged This Traffic
+                        </h3>
+
+                    </div>
+
+
+                    <span class="panel-tag">
+                        XAI
+                    </span>
+
+
+                </div>
+
+
+                <div
+                    class="explanation"
+                    id="ai-explanation"
+                >
+
+
+                    <div class="explanation-item">
+
+
+                        <span class="explanation-icon">
+                            01
+                        </span>
+
+
+                        <div>
+
+                            <strong>
+                                Waiting for security event
+                            </strong>
+
+
+                            <p>
+                                The explanation will be
+                                generated when the detection
+                                engine produces a security event.
+                            </p>
+
+                        </div>
+
+
+                    </div>
+
+
+                </div>
+
+
+            </div>
+
+
+
+            <!-- =================================================
+                 NETFLOW FEATURES
+                 ================================================= -->
+
+            <div class="panel analysis-panel">
+
+
+                <div class="panel-header">
+
+
+                    <div>
+
+                        <span class="section-kicker">
+                            BEHAVIORAL TELEMETRY
+                        </span>
+
+
+                        <h3>
+                            NetFlow / Behavioral Features
+                        </h3>
+
+                    </div>
+
+
+                    <span class="panel-tag">
+                        FLOW
+                    </span>
+
+
+                </div>
+
+
+                <div class="feature-grid">
+
+
+                    <div class="feature-card">
+
+                        <span>
+                            Packet Count
+                        </span>
+
+                        <strong id="feature-packet-count">
+                            -
+                        </strong>
+
+                    </div>
+
+
+                    <div class="feature-card">
+
+                        <span>
+                            Packets / Second
+                        </span>
+
+                        <strong id="feature-pps">
+                            -
+                        </strong>
+
+                    </div>
+
+
+                    <div class="feature-card">
+
+                        <span>
+                            Duration
+                        </span>
+
+                        <strong id="feature-duration">
+                            -
+                        </strong>
+
+                    </div>
+
+
+                    <div class="feature-card">
+
+                        <span>
+                            Bytes / Second
+                        </span>
+
+                        <strong id="feature-bps">
+                            -
+                        </strong>
+
+                    </div>
+
+
+                    <div class="feature-card">
+
+                        <span>
+                            Total Bytes
+                        </span>
+
+                        <strong id="feature-bytes">
+                            -
+                        </strong>
+
+                    </div>
+
+
+                    <div class="feature-card">
+
+                        <span>
+                            Flow Count
+                        </span>
+
+                        <strong id="feature-flow-count">
+                            -
+                        </strong>
+
+                    </div>
+
+
+                </div>
+
+
+            </div>
+
+
+
+            <!-- =================================================
+                 INTELLIGENCE + DEFENDER
+                 ================================================= -->
+
+            <div class="dashboard-grid analysis-grid">
+
+
+                <!-- THREAT INTELLIGENCE -->
+
+                <div class="panel">
+
+
+                    <div class="panel-header">
+
+
+                        <div>
+
+                            <span class="section-kicker">
+                                THREAT INTELLIGENCE
+                            </span>
+
+
+                            <h3>
+                                Source Reputation
+                            </h3>
+
+                        </div>
+
+
+                        <span class="panel-tag">
+                            INTEL
+                        </span>
+
+
+                    </div>
+
+
+                    <div class="detail-grid">
+
+
+                        <div class="detail-item">
+
+                            <span>
+                                Reputation
+                            </span>
+
+                            <strong id="intel-reputation">
+                                -
+                            </strong>
+
+                        </div>
+
+
+                        <div class="detail-item">
+
+                            <span>
+                                Known Threat
+                            </span>
+
+                            <strong id="intel-known-threat">
+                                -
+                            </strong>
+
+                        </div>
+
+
+                        <div class="detail-item">
+
+                            <span>
+                                Country
+                            </span>
+
+                            <strong id="intel-country">
+                                -
+                            </strong>
+
+                        </div>
+
+
+                        <div class="detail-item">
+
+                            <span>
+                                ISP
+                            </span>
+
+                            <strong id="intel-isp">
+                                -
+                            </strong>
+
+                        </div>
+
+
+                    </div>
+
+
+                </div>
+
+
+
+                <!-- DEFENDER -->
+
+                <div class="panel">
+
+
+                    <div class="panel-header">
+
+
+                        <div>
+
+                            <span class="section-kicker">
+                                ACTIVE DEFENCE
+                            </span>
+
+
+                            <h3>
+                                Defender Response
+                            </h3>
+
+                        </div>
+
+
+                        <span class="panel-tag">
+                            GUARDIAN
+                        </span>
+
+
+                    </div>
+
+
+                    <div class="decision-content">
+
+
+                        <div class="decision-row">
+
+                            <span>
+                                Action
+                            </span>
+
+                            <strong id="defender-action">
+                                MONITOR
+                            </strong>
+
+                        </div>
+
+
+                        <div class="decision-row">
+
+                            <span>
+                                Risk Score
+                            </span>
+
+                            <strong id="defender-risk">
+                                -
+                            </strong>
+
+                        </div>
+
+
+                        <div class="decision-row">
+
+                            <span>
+                                Reason
+                            </span>
+
+                            <strong id="defender-reason">
+                                -
+                            </strong>
+
+                        </div>
+
+
+                    </div>
+
+
+                </div>
+
+
+            </div>
+
+
+        </section>
+
+
+
+        <!-- ====================================================
+             LIVE EVENTS
+             ==================================================== -->
+
+        <section
+            class="section"
+            id="incidents"
         >
 
-            <div class="explanation-item">
 
-                <span class="explanation-icon">
-                    01
-                </span>
-
-                <div>
-
-                    <strong>
-                        Waiting for security event
-                    </strong>
-
-                    <p>
-                        The explanation will be generated
-                        when the detection engine produces
-                        a security event.
-                    </p>
-
-                </div>
-
-            </div>
-
-        </div>
-
-    </div>
-
-
-    <!-- ========================================================
-         NETFLOW FEATURES
-         ======================================================== -->
-
-    <div class="panel analysis-panel">
-
-        <div class="panel-header">
-
-            <div>
-                <span class="section-kicker">
-                    BEHAVIORAL TELEMETRY
-                </span>
-
-                <h3>
-                    NetFlow / Behavioral Features
-                </h3>
-            </div>
-
-            <span class="panel-tag">
-                FLOW
-            </span>
-
-        </div>
-
-
-        <div class="feature-grid">
-
-            <div class="feature-card">
-                <span>Packet Count</span>
-                <strong id="feature-packet-count">-</strong>
-            </div>
-
-            <div class="feature-card">
-                <span>Packets / Second</span>
-                <strong id="feature-pps">-</strong>
-            </div>
-
-            <div class="feature-card">
-                <span>Duration</span>
-                <strong id="feature-duration">-</strong>
-            </div>
-
-            <div class="feature-card">
-                <span>Bytes / Second</span>
-                <strong id="feature-bps">-</strong>
-            </div>
-
-            <div class="feature-card">
-                <span>Total Bytes</span>
-                <strong id="feature-bytes">-</strong>
-            </div>
-
-            <div class="feature-card">
-                <span>Flow Count</span>
-                <strong id="feature-flow-count">-</strong>
-            </div>
-
-        </div>
-
-    </div>
-
-
-    <!-- ========================================================
-         THREAT INTELLIGENCE + DEFENDER
-         ======================================================== -->
-
-    <div class="dashboard-grid analysis-grid">
-
-        <div class="panel">
-
-            <div class="panel-header">
-
-                <div>
-                    <span class="section-kicker">
-                        THREAT INTELLIGENCE
-                    </span>
-
-                    <h3>
-                        Source Reputation
-                    </h3>
-                </div>
-
-                <span class="panel-tag">
-                    INTEL
-                </span>
-
-            </div>
-
-
-            <div class="detail-grid">
-
-                <div class="detail-item">
-                    <span>Reputation</span>
-                    <strong id="intel-reputation">
-                        -
-                    </strong>
-                </div>
-
-                <div class="detail-item">
-                    <span>Known Threat</span>
-                    <strong id="intel-known-threat">
-                        -
-                    </strong>
-                </div>
-
-                <div class="detail-item">
-                    <span>Country</span>
-                    <strong id="intel-country">
-                        -
-                    </strong>
-                </div>
-
-                <div class="detail-item">
-                    <span>ISP</span>
-                    <strong id="intel-isp">
-                        -
-                    </strong>
-                </div>
-
-            </div>
-
-        </div>
-
-
-        <div class="panel">
-
-            <div class="panel-header">
-
-                <div>
-                    <span class="section-kicker">
-                        ACTIVE DEFENCE
-                    </span>
-
-                    <h3>
-                        Defender Response
-                    </h3>
-                </div>
-
-                <span class="panel-tag">
-                    GUARDIAN
-                </span>
-
-            </div>
-
-
-            <div class="decision-content">
-
-                <div class="decision-row">
-                    <span>Action</span>
-                    <strong id="defender-action">
-                        MONITOR
-                    </strong>
-                </div>
-
-                <div class="decision-row">
-                    <span>Risk Score</span>
-                    <strong id="defender-risk">
-                        -
-                    </strong>
-                </div>
-
-                <div class="decision-row">
-                    <span>Reason</span>
-                    <strong id="defender-reason">
-                        -
-                    </strong>
-                </div>
-
-            </div>
-
-        </div>
-
-    </div>
-
-</section>
-
-        <section class="section" id="incidents">
             <div class="section-heading">
+
+
                 <div>
-                    <span class="section-kicker">SECURITY EVENTS</span>
-                    <h2>Active Threat Stream</h2>
+
+                    <span class="section-kicker">
+                        SECURITY EVENTS
+                    </span>
+
+
+                    <h2>
+                        Active Threat Stream
+                    </h2>
+
                 </div>
-                <button class="ghost-button" onclick="document.getElementById('traffic-table').scrollIntoView({behavior:'smooth'})">VIEW ALL EVENTS</button>
+
+
+                <button
+                    class="ghost-button"
+                    type="button"
+                    onclick="
+                        document
+                            .getElementById('traffic-table')
+                            .scrollIntoView({
+                                behavior:'smooth'
+                            })
+                    "
+                >
+                    VIEW ALL EVENTS
+                </button>
+
+
             </div>
+
 
             <div class="panel table-panel">
+
+
                 <div class="table-toolbar">
-                    <span>Recent network activity</span>
-                    <span class="toolbar-status">● LIVE FEED</span>
+
+                    <span>
+                        Recent network activity
+                    </span>
+
+                    <span class="toolbar-status">
+                        ● LIVE FEED
+                    </span>
+
                 </div>
+
+
                 <div class="table-scroll">
+
+
                     <table id="traffic-table">
+
+
                         <thead>
+
                             <tr>
-                                <th>TIME</th>
-                                <th>SOURCE</th>
-                                <th>DESTINATION</th>
-                                <th>PROTOCOL</th>
-                                <th>PORT</th>
-                                <th>SIZE</th>
-                                <th>STATUS</th>
+
+                                <th>
+                                    TIME
+                                </th>
+
+                                <th>
+                                    SOURCE
+                                </th>
+
+                                <th>
+                                    DESTINATION
+                                </th>
+
+                                <th>
+                                    PROTOCOL
+                                </th>
+
+                                <th>
+                                    PORT
+                                </th>
+
+                                <th>
+                                    SIZE
+                                </th>
+
+                                <th>
+                                    STATUS
+                                </th>
+
                             </tr>
+
                         </thead>
+
+
                         <tbody></tbody>
+
+
                     </table>
+
+
                 </div>
+
+
             </div>
+
+
         </section>
 
 
-        <section class="section" id="detected-threats">
+
+        <!-- ====================================================
+             DETECTED THREATS
+             ==================================================== -->
+
+        <section
+            class="section"
+            id="detected-threats"
+        >
+
 
             <div class="section-heading">
+
+
                 <div>
-                    <span class="section-kicker">AI SECURITY EVENTS</span>
-                    <h2>Detected Threats</h2>
+
+                    <span class="section-kicker">
+                        AI SECURITY EVENTS
+                    </span>
+
+
+                    <h2>
+                        Detected Threats
+                    </h2>
+
                 </div>
-                <span class="refresh-label">REAL-TIME DETECTION</span>
+
+
+                <span class="refresh-label">
+                    REAL-TIME DETECTION
+                </span>
+
+
             </div>
+
 
             <div class="panel table-panel">
+
+
                 <div class="table-toolbar">
-                    <span>AI-detected security events</span>
-                    <span class="toolbar-status">● LIVE DETECTION</span>
+
+                    <span>
+                        AI-detected security events
+                    </span>
+
+                    <span class="toolbar-status">
+                        ● LIVE DETECTION
+                    </span>
+
                 </div>
+
 
                 <div class="table-scroll">
+
+
                     <table id="threat-table">
+
+
                         <thead>
+
                             <tr>
-                                <th>TIME</th>
-                                <th>SOURCE</th>
-                                <th>ATTACK</th>
-                                <th>RISK</th>
-                                <th>ACTION</th>
-                                <th>DETAILS</th>
+
+                                <th>
+                                    TIME
+                                </th>
+
+                                <th>
+                                    SOURCE
+                                </th>
+
+                                <th>
+                                    ATTACK
+                                </th>
+
+                                <th>
+                                    RISK
+                                </th>
+
+                                <th>
+                                    ACTION
+                                </th>
+
+                                <th>
+                                    DETAILS
+                                </th>
+
                             </tr>
+
                         </thead>
+
+
                         <tbody></tbody>
+
+
                     </table>
+
+
                 </div>
+
+
             </div>
+
+
         </section>
 
-        <section class="section" id="threat-intel">
+
+
+        <!-- ====================================================
+             ANALYTICS
+             ==================================================== -->
+
+        <section
+            class="section"
+            id="threat-intel"
+        >
+
+
             <div class="dashboard-grid three">
+
+
+                <!-- ATTACK DISTRIBUTION -->
+
                 <div class="panel">
-                    <div class="panel-header"><h3>Attack Distribution</h3><span class="panel-tag">LIVE</span></div>
-                    <div class="chart-wrap small"><canvas id="attackChart"></canvas></div>
-                </div>
 
-                <div class="panel" id="analytics">
-                    <div class="panel-header"><h3>Risk Classification</h3><span class="panel-tag">AI</span></div>
-                    <div class="chart-wrap small"><canvas id="riskChart"></canvas></div>
-                </div>
 
-                <div class="panel" id="network-map">
-                    <div class="panel-header"><h3>Network Defence State</h3><span class="panel-tag">ONLINE</span></div>
-                    <div class="network-map">
-                        <div class="node internet">INTERNET</div>
-                        <div class="connection"></div>
-                        <div class="node gateway">GATEWAY</div>
-                        <div class="branch">
-                            <div class="node">WEB</div>
-                            <div class="node">DB</div>
-                            <div class="node">ENDPOINTS</div>
-                        </div>
+                    <div class="panel-header">
+
+                        <h3>
+                            Attack Distribution
+                        </h3>
+
+                        <span class="panel-tag">
+                            LIVE
+                        </span>
+
                     </div>
+
+
+                    <div class="chart-wrap small">
+
+                        <canvas
+                            id="attackChart"
+                        ></canvas>
+
+                    </div>
+
+
                 </div>
+
+
+
+                <!-- RISK CLASSIFICATION -->
+
+                <div
+                    class="panel"
+                    id="analytics"
+                >
+
+
+                    <div class="panel-header">
+
+                        <h3>
+                            Risk Classification
+                        </h3>
+
+                        <span class="panel-tag">
+                            AI
+                        </span>
+
+                    </div>
+
+
+                    <div class="chart-wrap small">
+
+                        <canvas
+                            id="riskChart"
+                        ></canvas>
+
+                    </div>
+
+
+                </div>
+
+
+
+                <!-- NETWORK MAP -->
+
+                <div
+                    class="panel"
+                    id="network-map"
+                >
+
+
+                    <div class="panel-header">
+
+                        <h3>
+                            Network Defence State
+                        </h3>
+
+                        <span class="panel-tag">
+                            ONLINE
+                        </span>
+
+                    </div>
+
+
+                    <div class="network-map">
+
+
+                        <div class="node internet">
+                            INTERNET
+                        </div>
+
+
+                        <div class="connection"></div>
+
+
+                        <div class="node gateway">
+                            GATEWAY
+                        </div>
+
+
+                        <div class="branch">
+
+
+                            <div class="node">
+                                WEB
+                            </div>
+
+
+                            <div class="node">
+                                DB
+                            </div>
+
+
+                            <div class="node">
+                                ENDPOINTS
+                            </div>
+
+
+                        </div>
+
+
+                    </div>
+
+
+                </div>
+
+
             </div>
+
+
         </section>
+
+
+
+        <!-- ====================================================
+             SIMULATION
+             ==================================================== -->
 
         <section class="section">
-            <div class="panel simulation-panel" id="settings">
+
+
+            <div
+                class="panel simulation-panel"
+                id="settings"
+            >
+
+
                 <div class="panel-header">
+
+
                     <div>
-                        <span class="section-kicker">DEFENCE VALIDATION</span>
-                        <h3>Controlled DDoS Simulation</h3>
+
+                        <span class="section-kicker">
+                            DEFENCE VALIDATION
+                        </span>
+
+
+                        <h3>
+                            Controlled DDoS Simulation
+                        </h3>
+
                     </div>
-                    <button id="simulation-btn" class="primary-button" onclick="runSimulation()">▶ Run Simulation</button>
+
+
+                    <button
+                        id="simulation-btn"
+                        class="primary-button"
+                        type="button"
+                        onclick="runSimulation()"
+                    >
+                        ▶ Run Simulation
+                    </button>
+
+
                 </div>
 
-                <div id="simulation-status" class="simulation-status">Ready for controlled testing</div>
-                <div class="progress simulation-progress"><span id="simulation-progress" style="width:0%"></span></div>
+
+                <div
+                    id="simulation-status"
+                    class="simulation-status"
+                >
+                    Ready for controlled testing
+                </div>
+
+
+                <div
+                    class="progress simulation-progress"
+                >
+
+                    <span
+                        id="simulation-progress"
+                        style="width:0%"
+                    ></span>
+
+                </div>
+
 
                 <div class="simulation-grid">
-                    <div id="step-attack" class="simulation-step">
-                        <span class="step-number">01</span>
-                        <div><b>Traffic Generated</b><small>Controlled attack telemetry</small></div>
+
+
+                    <div
+                        id="step-attack"
+                        class="simulation-step"
+                    >
+
+                        <span class="step-number">
+                            01
+                        </span>
+
+                        <div>
+
+                            <b>
+                                Traffic Generated
+                            </b>
+
+                            <small>
+                                Controlled attack telemetry
+                            </small>
+
+                        </div>
+
                     </div>
-                    <div id="step-ai" class="simulation-step">
-                        <span class="step-number">02</span>
-                        <div><b>AI Detection</b><small>Behavior analyzed by hybrid engine</small></div>
+
+
+                    <div
+                        id="step-ai"
+                        class="simulation-step"
+                    >
+
+                        <span class="step-number">
+                            02
+                        </span>
+
+                        <div>
+
+                            <b>
+                                AI Detection
+                            </b>
+
+                            <small>
+                                Behavior analyzed by hybrid engine
+                            </small>
+
+                        </div>
+
                     </div>
-                    <div id="step-guardian" class="simulation-step">
-                        <span class="step-number">03</span>
-                        <div><b>Guardian Decision</b><small>Mitigation action evaluated</small></div>
+
+
+                    <div
+                        id="step-guardian"
+                        class="simulation-step"
+                    >
+
+                        <span class="step-number">
+                            03
+                        </span>
+
+                        <div>
+
+                            <b>
+                                Guardian Decision
+                            </b>
+
+                            <small>
+                                Mitigation action evaluated
+                            </small>
+
+                        </div>
+
                     </div>
+
+
                 </div>
+
 
                 <div class="simulation-details">
-                    <div><span>Source</span><b id="sim-source">-</b></div>
-                    <div><span>Packets</span><b id="sim-packets">-</b></div>
-                    <div><span>Type</span><b id="sim-type">-</b></div>
-                    <div><span>Prediction</span><b id="sim-prediction">-</b></div>
-                    <div><span>Confidence</span><b id="sim-confidence">-</b></div>
-                    <div><span>Risk</span><b id="sim-risk">-</b></div>
-                    <div><span>Action</span><b id="sim-action">-</b></div>
-                    <div><span>Reason</span><b id="sim-reason">-</b></div>
+
+
+                    <div>
+
+                        <span>
+                            Source
+                        </span>
+
+                        <b id="sim-source">
+                            -
+                        </b>
+
+                    </div>
+
+
+                    <div>
+
+                        <span>
+                            Packets
+                        </span>
+
+                        <b id="sim-packets">
+                            -
+                        </b>
+
+                    </div>
+
+
+                    <div>
+
+                        <span>
+                            Type
+                        </span>
+
+                        <b id="sim-type">
+                            -
+                        </b>
+
+                    </div>
+
+
+                    <div>
+
+                        <span>
+                            Prediction
+                        </span>
+
+                        <b id="sim-prediction">
+                            -
+                        </b>
+
+                    </div>
+
+
+                    <div>
+
+                        <span>
+                            Confidence
+                        </span>
+
+                        <b id="sim-confidence">
+                            -
+                        </b>
+
+                    </div>
+
+
+                    <div>
+
+                        <span>
+                            Risk
+                        </span>
+
+                        <b id="sim-risk">
+                            -
+                        </b>
+
+                    </div>
+
+
+                    <div>
+
+                        <span>
+                            Action
+                        </span>
+
+                        <b id="sim-action">
+                            -
+                        </b>
+
+                    </div>
+
+
+                    <div>
+
+                        <span>
+                            Reason
+                        </span>
+
+                        <b id="sim-reason">
+                            -
+                        </b>
+
+                    </div>
+
+
                 </div>
 
-                <div id="neutralized-box" class="neutralized-box">
-                    <div id="neutralized-title">DEFENCE ENGINE READY</div>
-                    <p id="neutralized-message">Run a controlled simulation to validate the detection and response pipeline.</p>
+
+                <div
+                    id="neutralized-box"
+                    class="neutralized-box"
+                >
+
+
+                    <div id="neutralized-title">
+                        DEFENCE ENGINE READY
+                    </div>
+
+
+                    <p id="neutralized-message">
+                        Run a controlled simulation to validate
+                        the detection and response pipeline.
+                    </p>
+
+
                 </div>
+
+
             </div>
+
+
         </section>
 
+
+
+        <!-- ====================================================
+             FOOTER
+             ==================================================== -->
+
         <footer>
-            <span>AI-DRIVEN NETWORK DEFENCE</span>
-            <span>Hybrid Detection • Threat Intelligence • Predictive Prevention</span>
+
+
+            <span>
+                AI-DRIVEN NETWORK DEFENCE
+            </span>
+
+
+            <span>
+                Hybrid Detection • Threat Intelligence •
+                Predictive Prevention
+            </span>
+
+
         </footer>
 
+
     </main>
+
+
 </div>
 
+
+
+<!-- ============================================================
+     DASHBOARD JAVASCRIPT
+     ============================================================ -->
+
 <script src="{{ url_for('static', filename='js/dashboard.js') }}"></script>
+
+
+<!-- ============================================================
+     APPLICATION JAVASCRIPT
+     ============================================================ -->
+
 <script src="{{ url_for('static', filename='js/app.js') }}"></script>
 
+
+
+<!-- ============================================================
+     PAGE FUNCTIONS
+     ============================================================ -->
+
 <script>
+
+
+// ============================================================
+// LIVE CLOCK
+// ============================================================
+
 function updateClock() {
-    const el = document.getElementById("live-clock");
-    if (el) el.textContent = new Date().toLocaleTimeString("en-IN", {hour12:false});
-}
-updateClock();
-setInterval(updateClock, 1000);
 
-function sleep(ms) {
-    return new Promise(resolve => setTimeout(resolve, ms));
-}
+    const element =
+        document.getElementById(
+            "live-clock"
+        );
 
-async function runSimulation() {
-    const button = document.getElementById("simulation-btn");
-    const status = document.getElementById("simulation-status");
-    const progress = document.getElementById("simulation-progress");
-    const box = document.getElementById("neutralized-box");
-    const title = document.getElementById("neutralized-title");
-    const message = document.getElementById("neutralized-message");
 
-    button.disabled = true;
-    button.textContent = "⏳ SIMULATION RUNNING";
-    status.textContent = "DDoS attack simulation started";
-    progress.style.width = "10%";
-    document.getElementById("step-attack").className = "simulation-step active";
-    document.getElementById("step-ai").className = "simulation-step";
-    document.getElementById("step-guardian").className = "simulation-step";
-    box.className = "neutralized-box";
-    title.textContent = "DETECTING THREAT";
-    message.textContent = "Generating controlled attack telemetry.";
+    if (!element) {
 
-    try {
-        const response = await fetch("/api/simulation/event", {
-            method: "POST",
-            headers: {"Content-Type":"application/json"},
-            body: JSON.stringify({
-                source:"SIMULATED-ATTACK", attack:"DDoS",
-                prediction:"Possible DDoS Escalation",
-                confidence:96, risk_score:80, score:80,
-                action:"BLOCK", reason:"Potential DDoS attack predicted",
-                packets:100, threats:1, neutralized:1
-            })
-        });
+        return;
 
-        progress.style.width = "35%";
-        const data = await response.json();
-        console.log("Simulation response:", data);
-
-        document.getElementById("sim-source").textContent = "SIMULATED-ATTACK";
-        document.getElementById("sim-packets").textContent = "100";
-        document.getElementById("sim-type").textContent = "DDoS";
-
-        await sleep(500);
-        document.getElementById("step-ai").className = "simulation-step active";
-        document.getElementById("sim-prediction").textContent = "Possible DDoS Escalation";
-        document.getElementById("sim-confidence").textContent = "96%";
-        progress.style.width = "60%";
-
-        await sleep(700);
-        document.getElementById("step-guardian").className = "simulation-step danger";
-        document.getElementById("sim-risk").textContent = "80";
-        document.getElementById("sim-action").textContent = "BLOCK";
-        document.getElementById("sim-reason").textContent = "DDoS attack predicted";
-        progress.style.width = "80%";
-
-        await sleep(700);
-        progress.style.width = "100%";
-        document.getElementById("step-guardian").className = "simulation-step success";
-        box.className = "neutralized-box success";
-        title.textContent = "THREAT NEUTRALIZED";
-        message.textContent = "Guardian Bot blocked the simulated DDoS attack.";
-        status.textContent = "DDoS attack detected and neutralized";
-    } catch (error) {
-        console.error("Simulation error:", error);
-        status.textContent = "Simulation API error";
-        box.className = "neutralized-box danger";
-        title.textContent = "SIMULATION FAILED";
-        message.textContent = "Check that the Flask backend is running.";
     }
 
-    button.disabled = false;
-    button.textContent = "▶ Run Simulation";
+
+    element.textContent =
+        new Date().toLocaleTimeString(
+            "en-IN",
+            {
+                hour12: false
+            }
+        );
+
 }
+
+
+updateClock();
+
+
+setInterval(
+    updateClock,
+    1000
+);
+
+
+
+// ============================================================
+// SLEEP
+// ============================================================
+
+function sleep(
+    milliseconds
+) {
+
+    return new Promise(
+        function (resolve) {
+
+            setTimeout(
+                resolve,
+                milliseconds
+            );
+
+        }
+    );
+
+}
+
+
+
+// ============================================================
+// RUN CONTROLLED SIMULATION
+// ============================================================
+
+async function runSimulation() {
+
+
+    const button =
+        document.getElementById(
+            "simulation-btn"
+        );
+
+
+    const status =
+        document.getElementById(
+            "simulation-status"
+        );
+
+
+    const progress =
+        document.getElementById(
+            "simulation-progress"
+        );
+
+
+    const box =
+        document.getElementById(
+            "neutralized-box"
+        );
+
+
+    const title =
+        document.getElementById(
+            "neutralized-title"
+        );
+
+
+    const message =
+        document.getElementById(
+            "neutralized-message"
+        );
+
+
+    if (!button) {
+
+        return;
+
+    }
+
+
+    button.disabled =
+        true;
+
+
+    button.textContent =
+        "⏳ SIMULATION RUNNING";
+
+
+    if (status) {
+
+        status.textContent =
+            "DDoS attack simulation started";
+
+    }
+
+
+    if (progress) {
+
+        progress.style.width =
+            "10%";
+
+    }
+
+
+    const attackStep =
+        document.getElementById(
+            "step-attack"
+        );
+
+
+    const aiStep =
+        document.getElementById(
+            "step-ai"
+        );
+
+
+    const guardianStep =
+        document.getElementById(
+            "step-guardian"
+        );
+
+
+    if (attackStep) {
+
+        attackStep.className =
+            "simulation-step active";
+
+    }
+
+
+    if (aiStep) {
+
+        aiStep.className =
+            "simulation-step";
+
+    }
+
+
+    if (guardianStep) {
+
+        guardianStep.className =
+            "simulation-step";
+
+    }
+
+
+    if (box) {
+
+        box.className =
+            "neutralized-box";
+
+    }
+
+
+    if (title) {
+
+        title.textContent =
+            "DETECTING THREAT";
+
+    }
+
+
+    if (message) {
+
+        message.textContent =
+            "Generating controlled attack telemetry.";
+
+    }
+
+
+
+    try {
+
+
+        const response =
+            await fetch(
+                "/api/simulation/event",
+                {
+
+                    method: "POST",
+
+                    headers: {
+
+                        "Content-Type":
+                            "application/json"
+
+                    },
+
+                    body: JSON.stringify({
+
+                        source:
+                            "SIMULATED-ATTACK",
+
+                        attack:
+                            "DDoS",
+
+                        prediction:
+                            "Possible DDoS Escalation",
+
+                        confidence:
+                            96,
+
+                        risk_score:
+                            80,
+
+                        score:
+                            80,
+
+                        action:
+                            "BLOCK",
+
+                        reason:
+                            "Potential DDoS attack predicted",
+
+                        packets:
+                            100,
+
+                        threats:
+                            1,
+
+                        neutralized:
+                            1
+
+                    })
+
+                }
+            );
+
+
+        if (progress) {
+
+            progress.style.width =
+                "35%";
+
+        }
+
+
+        const data =
+            await response.json();
+
+
+        console.log(
+            "🧪 Simulation response:",
+            data
+        );
+
+
+        const simSource =
+            document.getElementById(
+                "sim-source"
+            );
+
+
+        const simPackets =
+            document.getElementById(
+                "sim-packets"
+            );
+
+
+        const simType =
+            document.getElementById(
+                "sim-type"
+            );
+
+
+        if (simSource) {
+
+            simSource.textContent =
+                "SIMULATED-ATTACK";
+
+        }
+
+
+        if (simPackets) {
+
+            simPackets.textContent =
+                "100";
+
+        }
+
+
+        if (simType) {
+
+            simType.textContent =
+                "DDoS";
+
+        }
+
+
+        await sleep(
+            500
+        );
+
+
+        if (aiStep) {
+
+            aiStep.className =
+                "simulation-step active";
+
+        }
+
+
+        const simPrediction =
+            document.getElementById(
+                "sim-prediction"
+            );
+
+
+        const simConfidence =
+            document.getElementById(
+                "sim-confidence"
+            );
+
+
+        if (simPrediction) {
+
+            simPrediction.textContent =
+                "Possible DDoS Escalation";
+
+        }
+
+
+        if (simConfidence) {
+
+            simConfidence.textContent =
+                "96%";
+
+        }
+
+
+        if (progress) {
+
+            progress.style.width =
+                "60%";
+
+        }
+
+
+        await sleep(
+            700
+        );
+
+
+        if (guardianStep) {
+
+            guardianStep.className =
+                "simulation-step danger";
+
+        }
+
+
+        const simRisk =
+            document.getElementById(
+                "sim-risk"
+            );
+
+
+        const simAction =
+            document.getElementById(
+                "sim-action"
+            );
+
+
+        const simReason =
+            document.getElementById(
+                "sim-reason"
+            );
+
+
+        if (simRisk) {
+
+            simRisk.textContent =
+                "80";
+
+        }
+
+
+        if (simAction) {
+
+            simAction.textContent =
+                "BLOCK";
+
+        }
+
+
+        if (simReason) {
+
+            simReason.textContent =
+                "DDoS attack predicted";
+
+        }
+
+
+        if (progress) {
+
+            progress.style.width =
+                "80%";
+
+        }
+
+
+        await sleep(
+            700
+        );
+
+
+        if (progress) {
+
+            progress.style.width =
+                "100%";
+
+        }
+
+
+        if (guardianStep) {
+
+            guardianStep.className =
+                "simulation-step success";
+
+        }
+
+
+        if (box) {
+
+            box.className =
+                "neutralized-box success";
+
+        }
+
+
+        if (title) {
+
+            title.textContent =
+                "THREAT NEUTRALIZED";
+
+        }
+
+
+        if (message) {
+
+            message.textContent =
+                "Guardian Bot blocked the simulated DDoS attack.";
+
+        }
+
+
+        if (status) {
+
+            status.textContent =
+                "DDoS attack detected and neutralized";
+
+        }
+
+
+    }
+
+
+    catch (error) {
+
+
+        console.error(
+            "❌ Simulation error:",
+            error
+        );
+
+
+        if (status) {
+
+            status.textContent =
+                "Simulation API error";
+
+        }
+
+
+        if (box) {
+
+            box.className =
+                "neutralized-box danger";
+
+        }
+
+
+        if (title) {
+
+            title.textContent =
+                "SIMULATION FAILED";
+
+        }
+
+
+        if (message) {
+
+            message.textContent =
+                "Check that the Flask backend is running.";
+
+        }
+
+
+    }
+
+
+    button.disabled =
+        false;
+
+
+    button.textContent =
+        "▶ Run Simulation";
+
+
+}
+
+
 </script>
+
+
 </body>
+
 </html>
