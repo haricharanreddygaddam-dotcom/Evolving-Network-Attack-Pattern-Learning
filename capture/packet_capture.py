@@ -1672,10 +1672,6 @@ def process_packet(
         )
 
 
-        # ====================================================
-        # GUARDIAN RESPONSE
-        # ====================================================
-
         try:
 
             response = guardian.respond(
@@ -1697,6 +1693,18 @@ def process_packet(
         ):
 
             response = {}
+
+
+        # ====================================================
+        # FIREWALL ENFORCEMENT RESULT
+        # ====================================================
+
+        firewall_enforced = bool(
+            response.get(
+                "firewall_enforced",
+                False
+            )
+        )
 
 
         # ====================================================
@@ -1999,6 +2007,23 @@ def process_packet(
             guardian_action
         )
 
+        firewall_enforced = bool(
+            response.get(
+                "firewall_enforced",
+                False
+            )
+        )
+
+        firewall_result_status = (
+            response.get(
+                "firewall_status",
+                "NOT_BLOCKED"
+            )
+        )
+
+        # ----------------------------------------------------
+        # Determine firewall rule
+        # ----------------------------------------------------
 
         firewall_rule = (
             "DROP TRAFFIC"
@@ -2013,20 +2038,42 @@ def process_packet(
             "MONITOR TRAFFIC"
         )
 
+        # ----------------------------------------------------
+        # Actual enforcement status
+        # ----------------------------------------------------
 
-        firewall_status = (
-            "BLOCKED"
-            if firewall_action == "BLOCK"
-            else
-            "ISOLATED"
-            if firewall_action == "ISOLATE"
-            else
-            "QUARANTINED"
-            if firewall_action == "QUARANTINE"
-            else
-            "MONITORED"
-        )
+        if firewall_enforced:
 
+            firewall_status = (
+                "BLOCKED"
+                if firewall_action == "BLOCK"
+                else
+                "ISOLATED"
+                if firewall_action == "ISOLATE"
+                else
+                "QUARANTINED"
+                if firewall_action == "QUARANTINE"
+                else
+                firewall_result_status
+            )
+
+        else:
+
+            if firewall_action in (
+                "BLOCK",
+                "ISOLATE",
+                "QUARANTINE"
+            ):
+
+                firewall_status = (
+                    "ENFORCEMENT_FAILED"
+                )
+
+            else:
+
+                firewall_status = (
+                    "MONITORED"
+                )
 
         firewall = {
 
@@ -2055,7 +2102,10 @@ def process_packet(
                 firewall_rule,
 
             "status":
-                firewall_status
+                firewall_status,
+
+            "enforced":
+                firewall_enforced
 
         }
 
@@ -2162,14 +2212,12 @@ def process_packet(
                 ),
 
             "neutralized":
-                (
-                    1
-                    if guardian_action
-                    in NEUTRALIZED_ACTIONS
-                    else
-                    0
-                ),
-
+            (
+                1
+                if firewall_enforced
+                else
+                0
+            ),
 
             # ------------------------------------------------
             # PACKET
