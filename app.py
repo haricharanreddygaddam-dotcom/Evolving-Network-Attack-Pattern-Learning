@@ -1,4 +1,5 @@
 from pathlib import Path
+import json
 from datetime import datetime
 
 from flask import Flask, render_template, request, jsonify
@@ -949,6 +950,169 @@ def simulation_event():
         "event": security_event
 
     })
+
+
+
+# ============================================================
+# E4 NEUTRALIZATION RESULTS -> DASHBOARD
+# ============================================================
+
+@app.route(
+    "/api/simulation/e4",
+    methods=["GET", "POST"]
+)
+def simulation_e4():
+
+    global packet_count
+    global threat_count
+    global neutralized
+
+    metrics_path = BASE_DIR / "reports" / "e4_neutralization_metrics.json"
+
+    if not metrics_path.exists():
+        return jsonify({
+            "success": False,
+            "error": "E4 metrics file not found. Run reports/run_e4_neutralization.py first."
+        }), 404
+
+    try:
+        metrics = json.loads(
+            metrics_path.read_text(encoding="utf-8")
+        )
+    except (OSError, json.JSONDecodeError) as error:
+        return jsonify({
+            "success": False,
+            "error": f"Could not read E4 metrics: {error}"
+        }), 500
+
+    trials = metrics.get("trials_detail", [])
+
+    if not isinstance(trials, list) or not trials:
+        return jsonify({
+            "success": False,
+            "error": "E4 metrics contain no trial results."
+        }), 422
+
+    # A dashboard simulation is a fresh presentation of the completed,
+    # controlled experiment. It does NOT re-run sudo/pfctl from Flask.
+    packet_count = 0
+    threat_count = 0
+    neutralized = 0
+
+    published = []
+
+    for trial in trials:
+
+        packet_count += 1
+        threat_count += 1
+
+        if trial.get("guardian_action") in {
+            "BLOCK",
+            "ISOLATE",
+            "QUARANTINE"
+        }:
+            neutralized += 1
+
+        event = {
+            "event_id": f"E4-{trial.get('trial', len(published) + 1):03d}",
+            "simulation": "E4 Automated Threat Neutralization",
+            "simulation_id": "E4",
+            "simulation_source": "E4_REPORT",
+            "source": trial.get("test_ip", "192.0.2.0"),
+            "attack": trial.get("prediction", "DDoS"),
+            "prediction": trial.get("prediction", "DDoS"),
+            "confidence": trial.get("confidence_percent", 0),
+            "risk_score": trial.get("risk_score", 0),
+            "score": trial.get("risk_score", 0),
+            "action": trial.get("guardian_action", "MONITOR"),
+            "reason": "E4 controlled DDoS neutralization trial",
+            "packet_increment": 1,
+            "packet": {
+                "src_ip": trial.get("test_ip", "-"),
+                "dst_ip": "198.51.100.10",
+                "src_port": 0,
+                "dst_port": 80,
+                "protocol": "TCP",
+                "packet_size": 0
+            },
+            "guardian": {
+                "action": trial.get("guardian_action", "MONITOR"),
+                "risk_score": trial.get("risk_score", 0),
+                "reason": "E4 controlled DDoS neutralization trial"
+            },
+            "firewall": {
+                "status": trial.get("firewall_status", "UNKNOWN"),
+                "enforced": bool(trial.get("firewall_enforced", False)),
+                "pf_verified": bool(trial.get("pf_independent_verification", False)),
+                "cleanup_verified": bool(trial.get("cleanup_verified", False))
+            },
+            "e4": {
+                "trial": trial.get("trial"),
+                "ground_truth": trial.get("ground_truth"),
+                "guardian_pf_ms": trial.get("guardian_pf_ms"),
+                "total_ai_to_pf_ms": trial.get("total_ai_to_pf_ms"),
+                "pf_verification_ms": trial.get("pf_verification_ms"),
+                "cleanup_verified": trial.get("cleanup_verified")
+            },
+            "packets": packet_count,
+            "threats": threat_count,
+            "neutralized": neutralized,
+            "time": datetime.now().strftime("%H:%M:%S")
+        }
+
+        socketio.emit(
+            "security_event",
+            build_security_event(event),
+            namespace="/"
+        )
+
+        socketio.emit(
+            "simulation_event",
+            event,
+            namespace="/"
+        )
+
+        published.append(event)
+
+    summary = {
+        "experiment": metrics.get(
+            "experiment",
+            "E4 Automated Threat Neutralization"
+        ),
+        "scenario": metrics.get("scenario", "DDoS"),
+        "trials": metrics.get("trials", len(trials)),
+        "successful_enforcement_trials": metrics.get(
+            "successful_enforcement_trials", 0
+        ),
+        "enforcement_success_rate_percent": metrics.get(
+            "enforcement_success_rate_percent", 0
+        ),
+        "successful_pf_verification_trials": metrics.get(
+            "successful_pf_verification_trials", 0
+        ),
+        "pf_verification_success_rate_percent": metrics.get(
+            "pf_verification_success_rate_percent", 0
+        ),
+        "successful_cleanup_trials": metrics.get(
+            "successful_cleanup_trials", 0
+        ),
+        "cleanup_success_rate_percent": metrics.get(
+            "cleanup_success_rate_percent", 0
+        ),
+        "mean_total_response_ms": metrics.get(
+            "total_response_latency_ms", {}
+        ).get("mean", 0),
+        "mean_guardian_pf_ms": metrics.get(
+            "guardian_pf_latency_ms", {}
+        ).get("mean", 0)
+    }
+
+    return jsonify({
+        "success": True,
+        "summary": summary,
+        "trials": published
+    })
+
 
 
 # ============================================================

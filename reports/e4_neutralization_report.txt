@@ -1,0 +1,48 @@
+E4 — AUTOMATED THREAT NEUTRALIZATION
+========================================================================
+
+Scenario: DDoS
+Trials: 10
+PF anchor: cyber-ai
+PF table: cyber_ai_blocked
+Test network: 192.0.2.0/24
+
+RESULTS
+-------
+Active Guardian actions: 10/10 (100.00%)
+Firewall enforcement: 10/10 (100.00%)
+Independent PF verification: 10/10 (100.00%)
+Cleanup verification: 10/10 (100.00%)
+
+TOTAL AI-TO-PF RESPONSE LATENCY (ms)
+Mean   : 462.667
+Median : 440.938
+Min    : 428.204
+Max    : 552.025
+
+GUARDIAN + PF LATENCY (ms)
+Mean   : 385.421
+Median : 366.400
+Min    : 356.507
+Max    : 480.980
+
+TRIAL DETAILS
+-------------
+Trial 01: prediction=DDoS, confidence=63.000%, score=73.75, action=BLOCK, enforced=True, PF_verified=True, total_ms=486.049, cleanup=True
+Trial 02: prediction=DDoS, confidence=63.000%, score=73.75, action=BLOCK, enforced=True, PF_verified=True, total_ms=552.025, cleanup=True
+Trial 03: prediction=DDoS, confidence=63.000%, score=73.75, action=BLOCK, enforced=True, PF_verified=True, total_ms=436.745, cleanup=True
+Trial 04: prediction=DDoS, confidence=63.000%, score=73.75, action=BLOCK, enforced=True, PF_verified=True, total_ms=433.718, cleanup=True
+Trial 05: prediction=DDoS, confidence=63.000%, score=73.75, action=BLOCK, enforced=True, PF_verified=True, total_ms=531.103, cleanup=True
+Trial 06: prediction=DDoS, confidence=63.000%, score=73.75, action=BLOCK, enforced=True, PF_verified=True, total_ms=436.714, cleanup=True
+Trial 07: prediction=DDoS, confidence=63.000%, score=73.75, action=BLOCK, enforced=True, PF_verified=True, total_ms=447.132, cleanup=True
+Trial 08: prediction=DDoS, confidence=63.000%, score=73.75, action=BLOCK, enforced=True, PF_verified=True, total_ms=428.204, cleanup=True
+Trial 09: prediction=DDoS, confidence=63.000%, score=73.75, action=BLOCK, enforced=True, PF_verified=True, total_ms=429.847, cleanup=True
+Trial 10: prediction=DDoS, confidence=63.000%, score=73.75, action=BLOCK, enforced=True, PF_verified=True, total_ms=445.132, cleanup=True
+
+LIMITATIONS
+-----------
+1. The attack input is a synthetic DDoS flow.
+2. PF table enforcement was verified directly.
+3. Packet-level blocking of actual attack traffic was not measured in this experiment.
+4. Simulator ground truth was kept separate from the RF prediction.
+5. RFC 5737 documentation addresses were used for the PF test targets.

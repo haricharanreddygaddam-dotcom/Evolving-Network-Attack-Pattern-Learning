@@ -1,0 +1,478 @@
+"""
+Attack Correlation Engine
+=========================
+
+Correlates security events originating from the same source IP
+within a bounded time window.
+
+This module does NOT perform firewall actions.
+
+Guardian/PF remains responsible for immediate neutralization.
+The correlator provides higher-level attack-chain intelligence.
+"""
+
+from __future__ import annotations
+
+from collections import defaultdict, deque
+from datetime import datetime, timedelta
+from threading import RLock
+from typing import Any, Dict, List, Optional
+import uuid
+
+
+# ------------------------------------------------------------
+# Configuration
+# ------------------------------------------------------------
+
+CORRELATION_WINDOW_SECONDS = 300
+
+MAX_EVENTS_PER_SOURCE = 100
+
+MIN_CORRELATED_EVENTS = 2
+
+
+# ------------------------------------------------------------
+# Attack-stage mapping
+# ------------------------------------------------------------
+
+ATTACK_STAGES = {
+    "PORT SCAN": "RECONNAISSANCE",
+    "POSSIBLE PORT SCAN": "RECONNAISSANCE",
+
+    "BRUTE FORCE": "CREDENTIAL_ATTACK",
+    "SSH PATATOR": "CREDENTIAL_ATTACK",
+    "FTP PATATOR": "CREDENTIAL_ATTACK",
+
+    "SQL INJECTION": "APPLICATION_ATTACK",
+    "WEB ATTACK – BRUTE FORCE": "APPLICATION_ATTACK",
+    "WEB ATTACK - BRUTE FORCE": "APPLICATION_ATTACK",
+    "WEB ATTACK – XSS": "APPLICATION_ATTACK",
+    "WEB ATTACK - XSS": "APPLICATION_ATTACK",
+
+    "DNS TUNNEL": "COMMAND_AND_CONTROL",
+
+    "MALWARE": "MALWARE",
+
+    "DDOS": "AVAILABILITY_ATTACK",
+    "DOS GOLDENEYE": "AVAILABILITY_ATTACK",
+    "DOS HULK": "AVAILABILITY_ATTACK",
+    "DOS SLOWHTTPTEST": "AVAILABILITY_ATTACK",
+    "DOS SLOWLORIS": "AVAILABILITY_ATTACK",
+}
+
+
+class AttackCorrelator:
+
+    def __init__(
+        self,
+        window_seconds: int = CORRELATION_WINDOW_SECONDS,
+        max_events_per_source: int = MAX_EVENTS_PER_SOURCE,
+    ):
+        self.window = timedelta(seconds=window_seconds)
+        self.max_events_per_source = max_events_per_source
+
+        self.events_by_source = defaultdict(
+            lambda: deque(maxlen=max_events_per_source)
+        )
+
+        self.correlation_ids = {}
+
+        self.lock = RLock()
+
+    # --------------------------------------------------------
+    # Helpers
+    # --------------------------------------------------------
+
+    @staticmethod
+    def _normalize_attack(attack: Any) -> str:
+
+        if attack is None:
+            return ""
+
+        value = str(attack).strip().upper()
+
+        return value
+
+    @staticmethod
+    def _parse_time(value: Any) -> datetime:
+
+        if isinstance(value, datetime):
+            return value
+
+        if value is None:
+            return datetime.now()
+
+        text = str(value).strip()
+
+        formats = (
+            "%Y-%m-%dT%H:%M:%S.%f",
+            "%Y-%m-%dT%H:%M:%S",
+            "%H:%M:%S",
+        )
+
+        for fmt in formats:
+
+            try:
+
+                parsed = datetime.strptime(text, fmt)
+
+                if fmt == "%H:%M:%S":
+                    now = datetime.now()
+
+                    parsed = parsed.replace(
+                        year=now.year,
+                        month=now.month,
+                        day=now.day,
+                    )
+
+                return parsed
+
+            except ValueError:
+                continue
+
+        return datetime.now()
+
+    @staticmethod
+    def _is_benign(attack: str) -> bool:
+
+        return attack in {
+            "",
+            "BENIGN",
+            "NORMAL",
+            "NONE",
+            "NO THREAT",
+        }
+
+    # --------------------------------------------------------
+    # Correlation ID
+    # --------------------------------------------------------
+
+    def _get_or_create_correlation_id(
+        self,
+        source_ip: str,
+    ) -> str:
+
+        correlation_id = self.correlation_ids.get(source_ip)
+
+        if correlation_id:
+            return correlation_id
+
+        correlation_id = (
+            "COR-"
+            + uuid.uuid4().hex[:12].upper()
+        )
+
+        self.correlation_ids[source_ip] = correlation_id
+
+        return correlation_id
+
+    # --------------------------------------------------------
+    # Cleanup
+    # --------------------------------------------------------
+
+    def _cleanup_source(
+        self,
+        source_ip: str,
+        current_time: datetime,
+    ):
+
+        events = self.events_by_source[source_ip]
+
+        cutoff = current_time - self.window
+
+        while events and events[0]["time"] < cutoff:
+
+            events.popleft()
+
+    # --------------------------------------------------------
+    # Stage extraction
+    # --------------------------------------------------------
+
+    @staticmethod
+    def _stage_for_attack(
+        attack: str,
+    ) -> str:
+
+        normalized = attack.upper()
+
+        if normalized in ATTACK_STAGES:
+            return ATTACK_STAGES[normalized]
+
+        # Handle common formatting variants.
+        if "PORT SCAN" in normalized:
+            return "RECONNAISSANCE"
+
+        if "BRUTE FORCE" in normalized:
+            return "CREDENTIAL_ATTACK"
+
+        if "SQL" in normalized:
+            return "APPLICATION_ATTACK"
+
+        if "XSS" in normalized:
+            return "APPLICATION_ATTACK"
+
+        if "DNS" in normalized and "TUNNEL" in normalized:
+            return "COMMAND_AND_CONTROL"
+
+        if "MALWARE" in normalized:
+            return "MALWARE"
+
+        if "DDOS" in normalized or normalized.startswith("DOS "):
+            return "AVAILABILITY_ATTACK"
+
+        return "OTHER"
+
+    # --------------------------------------------------------
+    # Main correlation method
+    # --------------------------------------------------------
+
+    def correlate(
+        self,
+        event: Dict[str, Any],
+    ) -> Dict[str, Any]:
+
+        if not isinstance(event, dict):
+            return {
+                "correlated": False,
+                "reason": "Invalid event",
+            }
+
+        source_ip = (
+            event.get("source_ip")
+            or event.get("source")
+            or event.get("ip")
+        )
+
+        attack = (
+            event.get("attack")
+            or event.get("ai_attack")
+            or event.get("attack_type")
+            or event.get("prediction")
+        )
+
+        attack = self._normalize_attack(attack)
+
+        if not source_ip:
+
+            return {
+                "correlated": False,
+                "reason": "Missing source IP",
+            }
+
+        if self._is_benign(attack):
+
+            return {
+                "correlated": False,
+                "reason": "Benign event",
+            }
+
+        event_time = self._parse_time(
+            event.get("time")
+        )
+
+        stage = self._stage_for_attack(attack)
+
+        with self.lock:
+
+            self._cleanup_source(
+                source_ip,
+                event_time,
+            )
+
+            stored_event = {
+                "time": event_time,
+                "attack": attack,
+                "stage": stage,
+                "incident_id": event.get(
+                    "incident_id"
+                ),
+                "risk_score": event.get(
+                    "risk_score",
+                    event.get("score", 0),
+                ),
+                "confidence": event.get(
+                    "ai_confidence",
+                    event.get("confidence", 0),
+                ),
+                "destination_ip": event.get(
+                    "destination_ip",
+                    event.get("destination"),
+                ),
+            }
+
+            self.events_by_source[
+                source_ip
+            ].append(stored_event)
+
+            related = list(
+                self.events_by_source[
+                    source_ip
+                ]
+            )
+
+            attacks = []
+
+            stages = []
+
+            incident_ids = []
+
+            for item in related:
+
+                if item["attack"] not in attacks:
+                    attacks.append(
+                        item["attack"]
+                    )
+
+                if item["stage"] not in stages:
+                    stages.append(
+                        item["stage"]
+                    )
+
+                incident_id = item.get(
+                    "incident_id"
+                )
+
+                if (
+                    incident_id
+                    and incident_id not in incident_ids
+                ):
+                    incident_ids.append(
+                        incident_id
+                    )
+
+            event_count = len(related)
+
+            distinct_attack_count = len(attacks)
+
+            distinct_stage_count = len(stages)
+
+            correlated = (
+                event_count >= MIN_CORRELATED_EVENTS
+            )
+
+            multi_stage = (
+                distinct_stage_count >= 2
+            )
+
+            correlation_id = (
+                self._get_or_create_correlation_id(
+                    source_ip
+                )
+            )
+
+            first_seen = (
+                related[0]["time"]
+                if related
+                else event_time
+            )
+
+            last_seen = (
+                related[-1]["time"]
+                if related
+                else event_time
+            )
+
+            attack_chain = []
+
+            for item in related:
+
+                chain_item = {
+                    "time": item["time"].isoformat(),
+                    "attack": item["attack"],
+                    "stage": item["stage"],
+                }
+
+                if item.get("incident_id"):
+                    chain_item[
+                        "incident_id"
+                    ] = item["incident_id"]
+
+                attack_chain.append(
+                    chain_item
+                )
+
+            result = {
+                "correlated": correlated,
+                "multi_stage": multi_stage,
+
+                "correlation_id": correlation_id,
+
+                "source_ip": source_ip,
+
+                "event_count": event_count,
+
+                "distinct_attack_count":
+                    distinct_attack_count,
+
+                "distinct_stage_count":
+                    distinct_stage_count,
+
+                "related_attack_types":
+                    attacks,
+
+                "attack_stages":
+                    stages,
+
+                "first_seen":
+                    first_seen.isoformat(),
+
+                "last_seen":
+                    last_seen.isoformat(),
+
+                "related_incident_ids":
+                    incident_ids,
+
+                "attack_chain":
+                    attack_chain,
+            }
+
+            return result
+
+    # --------------------------------------------------------
+    # Source history
+    # --------------------------------------------------------
+
+    def get_source_history(
+        self,
+        source_ip: str,
+    ) -> List[Dict[str, Any]]:
+
+        with self.lock:
+
+            events = self.events_by_source.get(
+                source_ip,
+                [],
+            )
+
+            return [
+                dict(item)
+                for item in events
+            ]
+
+    # --------------------------------------------------------
+    # Clear source
+    # --------------------------------------------------------
+
+    def clear_source(
+        self,
+        source_ip: str,
+    ) -> None:
+
+        with self.lock:
+
+            self.events_by_source.pop(
+                source_ip,
+                None,
+            )
+
+            self.correlation_ids.pop(
+                source_ip,
+                None,
+            )
+
+
+# ------------------------------------------------------------
+# Global correlator instance
+# ------------------------------------------------------------
+
+attack_correlator = AttackCorrelator()

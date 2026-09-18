@@ -1,0 +1,85 @@
+{
+  "experiment": "E3 Controlled Concept Drift",
+  "random_state": 42,
+  "phase_size": 10000,
+  "total_stream_samples": 30000,
+  "feature_count": 78,
+  "phases": [
+    {
+      "name": "Phase 1",
+      "attack": "DDoS"
+    },
+    {
+      "name": "Phase 2",
+      "attack": "PortScan"
+    },
+    {
+      "name": "Phase 3",
+      "attack": "DoS Hulk"
+    }
+  ],
+  "known_predictions": 29999,
+  "known_prediction_rate": 0.9999666666666667,
+  "correct_predictions": 27379,
+  "prequential_accuracy": 0.9126637554585153,
+  "drift_events": 4,
+  "drift_samples": [
+    10369,
+    16993,
+    20033,
+    24193
+  ],
+  "drift_detection": [
+    {
+      "boundary_sample": 10001,
+      "first_drift_sample": 10369,
+      "detection_delay_samples": 368
+    },
+    {
+      "boundary_sample": 20001,
+      "first_drift_sample": 20033,
+      "detection_delay_samples": 32
+    }
+  ],
+  "phase_metrics": {
+    "Phase 1": {
+      "attack": "DDoS",
+      "samples": 10000,
+      "known_predictions": 9999,
+      "known_prediction_rate": 0.9999,
+      "correct_predictions": 9838,
+      "prequential_accuracy": 0.9838983898389839,
+      "drift_events": 0
+    },
+    "Phase 2": {
+      "attack": "PortScan",
+      "samples": 10000,
+      "known_predictions": 10000,
+      "known_prediction_rate": 1.0,
+      "correct_predictions": 9581,
+      "prequential_accuracy": 0.9581,
+      "drift_events": 2
+    },
+    "Phase 3": {
+      "attack": "DoS Hulk",
+      "samples": 10000,
+      "known_predictions": 10000,
+      "known_prediction_rate": 1.0,
+      "correct_predictions": 7960,
+      "prequential_accuracy": 0.796,
+      "drift_events": 2
+    }
+  },
+  "phase_start_accuracy": {
+    "Phase 1": 0.0,
+    "Phase 2": 0.9839,
+    "Phase 3": 0.97095
+  },
+  "phase_end_accuracy": {
+    "Phase 1": 0.9838983898389839,
+    "Phase 2": 0.9709985499274963,
+    "Phase 3": 0.9126637554585153
+  },
+  "learning_time_seconds": 24.035876750946045,
+  "total_runtime_seconds": 81.76273107528687
+}

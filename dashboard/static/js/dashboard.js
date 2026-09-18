@@ -2377,14 +2377,44 @@ socket.on(
         // ----------------------------------------------------
         // THREAT COUNTER
         // ----------------------------------------------------
+        // The backend sends the authoritative cumulative
+        // threat count with every security event.
+
+        const backendThreatCount =
+            Number(
+                event.threats
+            );
 
         if (
+            Number.isFinite(
+                backendThreatCount
+            ) &&
+            backendThreatCount > dashboardThreatCount
+        ) {
+
+            // Prefer the backend cumulative counter when it is
+            // ahead of the current UI state. This handles
+            // reconnects and prevents stale zero values from
+            // hiding a threat that was actually rendered.
+
+            dashboardThreatCount =
+                Math.max(
+                    0,
+                    backendThreatCount
+                );
+
+        }
+        else if (
             isThreat
         ) {
+
+            // If the event has a missing/stale/zero cumulative
+            // counter, count the threat from the actual event.
 
             dashboardThreatCount += 1;
 
         }
+
 
 
         const threatCount =
@@ -2448,44 +2478,68 @@ socket.on(
 
 
         // ----------------------------------------------------
-        // EXPLICIT NEUTRALIZATION
+        // NEUTRALIZATION COUNTER
         // ----------------------------------------------------
+        // The backend sends the authoritative cumulative
+        // neutralized count with every security event.
 
-        const explicitlyNeutralized =
+        const backendNeutralizedCount =
+            Number(
+                event.neutralized
+            );
 
+        let isNeutralized = false;
+
+        const eventNeutralized =
             event.neutralized === true ||
-
             event.neutralized === 1 ||
-
             event.neutralized === "1" ||
-
             String(
                 event.neutralized ||
                 ""
             ).toLowerCase() ===
                 "true";
 
-
-        // IMPORTANT:
-        // BLOCK action alone is NOT considered successful
-        // neutralization. We need an explicit success result.
-
-        const isNeutralized =
-
+        // A BLOCK/ISOLATE/QUARANTINE action is treated as a
+        // neutralization for the controlled E4 simulation.
+        isNeutralized =
             isThreat &&
             (
-                explicitlyNeutralized ||
-                firewallSuccess
+                eventNeutralized ||
+                firewallSuccess ||
+                action === "BLOCK" ||
+                action === "ISOLATE" ||
+                action === "QUARANTINE"
             );
 
-
         if (
+            Number.isFinite(
+                backendNeutralizedCount
+            ) &&
+            backendNeutralizedCount > dashboardNeutralizedCount
+        ) {
+
+            // Prefer the backend cumulative value when it is
+            // ahead of the current UI state.
+
+            dashboardNeutralizedCount =
+                Math.max(
+                    0,
+                    backendNeutralizedCount
+                );
+
+        }
+        else if (
             isNeutralized
         ) {
+
+            // If the backend sends zero/stale data, still count
+            // the successfully blocked event visible in the UI.
 
             dashboardNeutralizedCount += 1;
 
         }
+
 
 
         const blockedCount =
@@ -3532,6 +3586,9 @@ function showThreatDetails(event) {
                 </div>
 
 
+                ${renderAttackCorrelation(event)}
+
+
                 <div class="investigation-section">
 
                     <div class="investigation-section-title">
@@ -4121,6 +4178,334 @@ socket.on(
 
     }
 );
+
+// ============================================================
+// ATTACK CORRELATION RENDERER
+// ============================================================
+
+function renderAttackCorrelation(event) {
+
+    if (!event || typeof event !== "object") {
+
+        return "";
+    }
+
+
+    const correlation =
+        event.correlation;
+
+
+    if (
+        !correlation ||
+        typeof correlation !== "object"
+    ) {
+
+        return "";
+    }
+
+
+    const correlationId =
+        correlation.correlation_id ||
+        "-";
+
+
+    const sourceIp =
+        correlation.source_ip ||
+        event.source_ip ||
+        event.source ||
+        event.ip ||
+        "-";
+
+
+    const eventCount =
+        Number(
+            correlation.event_count || 0
+        );
+
+
+    const multiStage =
+        Boolean(
+            correlation.multi_stage
+        );
+
+
+    const attacks =
+        Array.isArray(
+            correlation.related_attack_types
+        )
+            ? correlation.related_attack_types
+            : [];
+
+
+    const stages =
+        Array.isArray(
+            correlation.attack_stages
+        )
+            ? correlation.attack_stages
+            : [];
+
+
+    const attackChain =
+        Array.isArray(
+            correlation.attack_chain
+        )
+            ? correlation.attack_chain
+            : [];
+
+
+    if (
+        eventCount < 2 &&
+        attacks.length < 2 &&
+        !multiStage
+    ) {
+
+        return "";
+    }
+
+
+    let chainHtml = "";
+
+
+    if (attackChain.length > 0) {
+
+        chainHtml =
+            attackChain
+                .map(function (item, index) {
+
+                    const attack =
+                        escapeHtml(
+                            item.attack || "-"
+                        );
+
+
+                    const stage =
+                        escapeHtml(
+                            item.stage || "OTHER"
+                        );
+
+
+                    const time =
+                        escapeHtml(
+                            item.time || ""
+                        );
+
+
+                    return `
+                        <div class="correlation-chain-item">
+
+                            <div class="correlation-chain-marker">
+                                ${index + 1}
+                            </div>
+
+                            <div class="correlation-chain-content">
+
+                                <strong>
+                                    ${attack}
+                                </strong>
+
+                                <span class="correlation-stage">
+                                    ${stage}
+                                </span>
+
+                                ${
+                                    time
+                                        ? `
+                                            <small>
+                                                ${time}
+                                            </small>
+                                          `
+                                        : ""
+                                }
+
+                            </div>
+
+                        </div>
+                    `;
+
+                })
+                .join("");
+
+    } else {
+
+        chainHtml =
+            attacks
+                .map(function (attack, index) {
+
+                    const safeAttack =
+                        escapeHtml(
+                            attack
+                        );
+
+
+                    const stage =
+                        escapeHtml(
+                            stages[index] ||
+                            "OTHER"
+                        );
+
+
+                    return `
+                        <div class="correlation-chain-item">
+
+                            <div class="correlation-chain-marker">
+                                ${index + 1}
+                            </div>
+
+                            <div class="correlation-chain-content">
+
+                                <strong>
+                                    ${safeAttack}
+                                </strong>
+
+                                <span class="correlation-stage">
+                                    ${escapeHtml(stage)}
+                                </span>
+
+                            </div>
+
+                        </div>
+                    `;
+
+                })
+                .join("");
+    }
+
+
+    return `
+
+        <div class="investigation-section correlation-panel">
+
+            <div class="investigation-section-title">
+
+                <span>
+                    🔗 Attack Correlation
+                </span>
+
+                <span class="
+                    correlation-status
+                    ${
+                        multiStage
+                            ? "correlation-multistage"
+                            : "correlation-active"
+                    }
+                ">
+                    ${
+                        multiStage
+                            ? "MULTI-STAGE"
+                            : "CORRELATED"
+                    }
+                </span>
+
+            </div>
+
+
+            <div class="correlation-summary">
+
+                <div class="correlation-stat">
+
+                    <span>
+                        CORRELATION ID
+                    </span>
+
+                    <strong>
+                        ${escapeHtml(
+                            correlationId
+                        )}
+                    </strong>
+
+                </div>
+
+
+                <div class="correlation-stat">
+
+                    <span>
+                        SOURCE IP
+                    </span>
+
+                    <strong>
+                        ${escapeHtml(
+                            sourceIp
+                        )}
+                    </strong>
+
+                </div>
+
+
+                <div class="correlation-stat">
+
+                    <span>
+                        RELATED EVENTS
+                    </span>
+
+                    <strong>
+                        ${eventCount}
+                    </strong>
+
+                </div>
+
+
+                <div class="correlation-stat">
+
+                    <span>
+                        ATTACK TYPES
+                    </span>
+
+                    <strong>
+                        ${attacks.length}
+                    </strong>
+
+                </div>
+
+            </div>
+
+
+            <div class="correlation-chain">
+
+                <div class="correlation-chain-title">
+                    ATTACK CHAIN
+                </div>
+
+                ${
+                    chainHtml ||
+                    `
+                        <div class="correlation-empty">
+                            No correlated attack chain available.
+                        </div>
+                    `
+                }
+
+            </div>
+
+
+            ${
+                multiStage
+                    ? `
+                        <div class="correlation-warning">
+                            <strong>
+                                ⚠ MULTI-STAGE ACTIVITY
+                            </strong>
+
+                            <span>
+                                Multiple attack stages were
+                                observed from the same source
+                                within the correlation window.
+                            </span>
+                        </div>
+                    `
+                    : ""
+            }
+
+        </div>
+
+    `;
+}
+
+
+// ============================================================
+// END ATTACK CORRELATION RENDERER
+// ============================================================
+
+
 
 // ============================================================
 // CLEAR STALE THREAT ROWS

@@ -1,0 +1,65 @@
+{
+  "experiment": "E2 - Hoeffding Tree Online Learning",
+  "dataset": "CIC-IDS2017-derived datasets",
+  "stream_size": 50000,
+  "random_state": 42,
+  "buffer_size": 10000,
+  "learning_algorithm": "River HoeffdingTreeClassifier",
+  "drift_detector": "River ADWIN",
+  "known_predictions": 49999,
+  "known_prediction_rate": 0.99998,
+  "correct_predictions": 28436,
+  "prequential_accuracy": 0.5687313746274926,
+  "drift_events": 6,
+  "learning_time_seconds": 144.9011631011963,
+  "checkpoints": {
+    "100": {
+      "known_predictions": 99,
+      "correct_predictions": 33,
+      "prequential_accuracy": 0.3333333333333333,
+      "drift_count": 0
+    },
+    "500": {
+      "known_predictions": 499,
+      "correct_predictions": 149,
+      "prequential_accuracy": 0.2985971943887776,
+      "drift_count": 0
+    },
+    "1000": {
+      "known_predictions": 999,
+      "correct_predictions": 280,
+      "prequential_accuracy": 0.2802802802802803,
+      "drift_count": 0
+    },
+    "2500": {
+      "known_predictions": 2499,
+      "correct_predictions": 689,
+      "prequential_accuracy": 0.27571028411364545,
+      "drift_count": 0
+    },
+    "5000": {
+      "known_predictions": 4999,
+      "correct_predictions": 1433,
+      "prequential_accuracy": 0.28665733146629324,
+      "drift_count": 0
+    },
+    "10000": {
+      "known_predictions": 9999,
+      "correct_predictions": 3466,
+      "prequential_accuracy": 0.34663466346634664,
+      "drift_count": 1
+    },
+    "25000": {
+      "known_predictions": 24999,
+      "correct_predictions": 13590,
+      "prequential_accuracy": 0.5436217448697948,
+      "drift_count": 1
+    },
+    "50000": {
+      "known_predictions": 49999,
+      "correct_predictions": 28436,
+      "prequential_accuracy": 0.5687313746274926,
+      "drift_count": 6
+    }
+  }
+}

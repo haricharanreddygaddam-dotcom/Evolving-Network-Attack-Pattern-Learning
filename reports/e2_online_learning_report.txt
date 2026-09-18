@@ -1,0 +1,22 @@
+E2 - HOEFFDING TREE ONLINE LEARNING
+============================================================
+
+Stream size: 50,000
+Known predictions: 49,999
+Known prediction rate: 0.999980
+Correct predictions: 28,436
+Prequential accuracy: 0.568731
+Drift events: 6
+Learning time: 144.90 seconds
+
+
+CHECKPOINTS
+============================================================
+100: accuracy=0.333333, known=99, drift=0
+500: accuracy=0.298597, known=499, drift=0
+1000: accuracy=0.280280, known=999, drift=0
+2500: accuracy=0.275710, known=2499, drift=0
+5000: accuracy=0.286657, known=4999, drift=0
+10000: accuracy=0.346635, known=9999, drift=1
+25000: accuracy=0.543622, known=24999, drift=1
+50000: accuracy=0.568731, known=49999, drift=6

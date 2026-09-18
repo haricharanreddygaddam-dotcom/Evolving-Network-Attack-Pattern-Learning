@@ -254,6 +254,13 @@ def create_incident(event):
 
 
     # ========================================================
+    # LINK INCIDENT ID TO SECURITY EVENT
+    # ========================================================
+
+    event["incident_id"] = incident_id
+
+
+    # ========================================================
     # SERIALIZE COMPLETE SECURITY EVENT
     # ========================================================
 
@@ -271,7 +278,10 @@ def create_incident(event):
 
         event_json = json.dumps({
             "error":
-                "Unable to serialize event"
+                "Unable to serialize event",
+
+            "incident_id":
+                incident_id
         })
 
 
@@ -411,14 +421,30 @@ def create_incident(event):
             0
         ),
 
-        event.get(
-            "action",
-            "MONITOR"
+        (
+            event.get(
+                "guardian",
+                {}
+            ).get(
+                "action"
+            )
+            or event.get(
+                "action",
+                "MONITOR"
+            )
         ),
 
-        event.get(
-            "reason",
-            ""
+        (
+            event.get(
+                "guardian",
+                {}
+            ).get(
+                "reason"
+            )
+            or event.get(
+                "reason",
+                ""
+            )
         ),
 
         "SOC Analyst",

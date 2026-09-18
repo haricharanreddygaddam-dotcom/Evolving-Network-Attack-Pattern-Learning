@@ -1931,7 +1931,7 @@
 
 
                         <h3>
-                            Controlled DDoS Simulation
+                            Controlled DDoS Simulation — E4 Neutralization
                         </h3>
 
                     </div>
@@ -2217,7 +2217,7 @@
      DASHBOARD JAVASCRIPT
      ============================================================ -->
 
-<script src="{{ url_for('static', filename='js/dashboard.js') }}"></script>
+<script src="{{ url_for('static', filename='js/dashboard.js') }}?v=e4-counters-2"></script>
 
 
 <!-- ============================================================
@@ -2304,481 +2304,127 @@ function sleep(
 
 async function runSimulation() {
 
+    const button = document.getElementById("simulation-btn");
+    const status = document.getElementById("simulation-status");
+    const progress = document.getElementById("simulation-progress");
+    const box = document.getElementById("neutralized-box");
+    const title = document.getElementById("neutralized-title");
+    const message = document.getElementById("neutralized-message");
+    const attackStep = document.getElementById("step-attack");
+    const aiStep = document.getElementById("step-ai");
+    const guardianStep = document.getElementById("step-guardian");
 
-    const button =
-        document.getElementById(
-            "simulation-btn"
-        );
+    if (!button) return;
 
+    button.disabled = true;
+    button.textContent = "⏳ LOADING E4 RESULTS";
 
-    const status =
-        document.getElementById(
-            "simulation-status"
-        );
+    if (status) status.textContent = "Loading completed E4 neutralization experiment...";
+    if (progress) progress.style.width = "10%";
 
-
-    const progress =
-        document.getElementById(
-            "simulation-progress"
-        );
-
-
-    const box =
-        document.getElementById(
-            "neutralized-box"
-        );
-
-
-    const title =
-        document.getElementById(
-            "neutralized-title"
-        );
-
-
-    const message =
-        document.getElementById(
-            "neutralized-message"
-        );
-
-
-    if (!button) {
-
-        return;
-
-    }
-
-
-    button.disabled =
-        true;
-
-
-    button.textContent =
-        "⏳ SIMULATION RUNNING";
-
-
-    if (status) {
-
-        status.textContent =
-            "DDoS attack simulation started";
-
-    }
-
-
-    if (progress) {
-
-        progress.style.width =
-            "10%";
-
-    }
-
-
-    const attackStep =
-        document.getElementById(
-            "step-attack"
-        );
-
-
-    const aiStep =
-        document.getElementById(
-            "step-ai"
-        );
-
-
-    const guardianStep =
-        document.getElementById(
-            "step-guardian"
-        );
-
-
-    if (attackStep) {
-
-        attackStep.className =
-            "simulation-step active";
-
-    }
-
-
-    if (aiStep) {
-
-        aiStep.className =
-            "simulation-step";
-
-    }
-
-
-    if (guardianStep) {
-
-        guardianStep.className =
-            "simulation-step";
-
-    }
-
-
-    if (box) {
-
-        box.className =
-            "neutralized-box";
-
-    }
-
-
-    if (title) {
-
-        title.textContent =
-            "DETECTING THREAT";
-
-    }
-
-
-    if (message) {
-
-        message.textContent =
-            "Generating controlled attack telemetry.";
-
-    }
-
-
+    if (attackStep) attackStep.className = "simulation-step active";
+    if (aiStep) aiStep.className = "simulation-step";
+    if (guardianStep) guardianStep.className = "simulation-step";
+    if (box) box.className = "neutralized-box";
+    if (title) title.textContent = "LOADING E4";
+    if (message) message.textContent = "Publishing the verified E4 trials to the live dashboard.";
 
     try {
 
+        const response = await fetch("/api/simulation/e4", {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json"
+            }
+        });
 
-        const response =
-            await fetch(
-                "/api/simulation/event",
-                {
+        const data = await response.json();
 
-                    method: "POST",
-
-                    headers: {
-
-                        "Content-Type":
-                            "application/json"
-
-                    },
-
-                    body: JSON.stringify({
-
-                        source:
-                            "SIMULATED-ATTACK",
-
-                        attack:
-                            "DDoS",
-
-                        prediction:
-                            "Possible DDoS Escalation",
-
-                        confidence:
-                            96,
-
-                        risk_score:
-                            80,
-
-                        score:
-                            80,
-
-                        action:
-                            "BLOCK",
-
-                        reason:
-                            "Potential DDoS attack predicted",
-
-                        packets:
-                            100,
-
-                        threats:
-                            1,
-
-                        neutralized:
-                            1
-
-                    })
-
-                }
-            );
-
-
-        if (progress) {
-
-            progress.style.width =
-                "35%";
-
+        if (!response.ok || !data.success) {
+            throw new Error(data.error || "E4 dashboard integration failed");
         }
 
+        const summary = data.summary || {};
+        const trials = data.trials || [];
+        const first = trials[0] || {};
+        const last = trials[trials.length - 1] || first;
 
-        const data =
-            await response.json();
+        if (progress) progress.style.width = "35%";
 
+        const packet = first.packet || {};
 
-        console.log(
-            "🧪 Simulation response:",
-            data
+        const set = (id, value) => {
+            const element = document.getElementById(id);
+            if (element) element.textContent = value ?? "-";
+        };
+
+        set("sim-source", packet.src_ip || first.source || "-");
+        set("sim-packets", summary.trials ?? trials.length);
+        set("sim-type", summary.scenario || "DDoS");
+        set("sim-prediction", first.prediction || "DDoS");
+        set("sim-confidence",
+            Number.isFinite(Number(first.confidence))
+                ? `${Number(first.confidence).toFixed(2)}%`
+                : "-"
+        );
+        set("sim-risk",
+            Number.isFinite(Number(first.risk_score))
+                ? Number(first.risk_score).toFixed(2)
+                : "-"
+        );
+        set("sim-action", first.action || "-");
+        set("sim-reason",
+            `E4: ${summary.successful_enforcement_trials || 0}/${summary.trials || trials.length} firewall trials verified`
         );
 
+        await sleep(400);
 
-        const simSource =
-            document.getElementById(
-                "sim-source"
-            );
+        if (aiStep) aiStep.className = "simulation-step active";
+        if (progress) progress.style.width = "60%";
 
+        await sleep(400);
 
-        const simPackets =
-            document.getElementById(
-                "sim-packets"
-            );
+        if (guardianStep) guardianStep.className = "simulation-step danger";
+        if (progress) progress.style.width = "80%";
 
+        await sleep(400);
 
-        const simType =
-            document.getElementById(
-                "sim-type"
-            );
+        if (guardianStep) guardianStep.className = "simulation-step success";
+        if (box) box.className = "neutralized-box success";
 
-
-        if (simSource) {
-
-            simSource.textContent =
-                "SIMULATED-ATTACK";
-
-        }
-
-
-        if (simPackets) {
-
-            simPackets.textContent =
-                "100";
-
-        }
-
-
-        if (simType) {
-
-            simType.textContent =
-                "DDoS";
-
-        }
-
-
-        await sleep(
-            500
-        );
-
-
-        if (aiStep) {
-
-            aiStep.className =
-                "simulation-step active";
-
-        }
-
-
-        const simPrediction =
-            document.getElementById(
-                "sim-prediction"
-            );
-
-
-        const simConfidence =
-            document.getElementById(
-                "sim-confidence"
-            );
-
-
-        if (simPrediction) {
-
-            simPrediction.textContent =
-                "Possible DDoS Escalation";
-
-        }
-
-
-        if (simConfidence) {
-
-            simConfidence.textContent =
-                "96%";
-
-        }
-
-
-        if (progress) {
-
-            progress.style.width =
-                "60%";
-
-        }
-
-
-        await sleep(
-            700
-        );
-
-
-        if (guardianStep) {
-
-            guardianStep.className =
-                "simulation-step danger";
-
-        }
-
-
-        const simRisk =
-            document.getElementById(
-                "sim-risk"
-            );
-
-
-        const simAction =
-            document.getElementById(
-                "sim-action"
-            );
-
-
-        const simReason =
-            document.getElementById(
-                "sim-reason"
-            );
-
-
-        if (simRisk) {
-
-            simRisk.textContent =
-                "80";
-
-        }
-
-
-        if (simAction) {
-
-            simAction.textContent =
-                "BLOCK";
-
-        }
-
-
-        if (simReason) {
-
-            simReason.textContent =
-                "DDoS attack predicted";
-
-        }
-
-
-        if (progress) {
-
-            progress.style.width =
-                "80%";
-
-        }
-
-
-        await sleep(
-            700
-        );
-
-
-        if (progress) {
-
-            progress.style.width =
-                "100%";
-
-        }
-
-
-        if (guardianStep) {
-
-            guardianStep.className =
-                "simulation-step success";
-
-        }
-
-
-        if (box) {
-
-            box.className =
-                "neutralized-box success";
-
-        }
-
-
-        if (title) {
-
-            title.textContent =
-                "THREAT NEUTRALIZED";
-
-        }
-
+        if (title) title.textContent = "E4 RESULTS PUBLISHED";
 
         if (message) {
-
             message.textContent =
-                "Guardian Bot blocked the simulated DDoS attack.";
-
+                `${summary.successful_enforcement_trials || 0}/${summary.trials || trials.length} firewall enforcement trials verified. ` +
+                `Mean AI → PF response: ${Number(summary.mean_total_response_ms || 0).toFixed(3)} ms.`;
         }
-
 
         if (status) {
-
             status.textContent =
-                "DDoS attack detected and neutralized";
-
+                `E4 DDoS neutralization results loaded — ${trials.length} trials`;
         }
 
+        if (progress) progress.style.width = "100%";
+
+        console.log("🧪 E4 dashboard results:", data);
+
+    } catch (error) {
+
+        console.error("❌ E4 simulation integration error:", error);
+
+        if (status) status.textContent = "E4 dashboard integration error";
+        if (box) box.className = "neutralized-box danger";
+        if (title) title.textContent = "E4 LOAD FAILED";
+        if (message) message.textContent = error.message;
+
+    } finally {
+
+        button.disabled = false;
+        button.textContent = "▶ Load E4 Simulation";
 
     }
-
-
-    catch (error) {
-
-
-        console.error(
-            "❌ Simulation error:",
-            error
-        );
-
-
-        if (status) {
-
-            status.textContent =
-                "Simulation API error";
-
-        }
-
-
-        if (box) {
-
-            box.className =
-                "neutralized-box danger";
-
-        }
-
-
-        if (title) {
-
-            title.textContent =
-                "SIMULATION FAILED";
-
-        }
-
-
-        if (message) {
-
-            message.textContent =
-                "Check that the Flask backend is running.";
-
-        }
-
-
-    }
-
-
-    button.disabled =
-        false;
-
-
-    button.textContent =
-        "▶ Run Simulation";
-
-
 }
-
 
 </script>
 

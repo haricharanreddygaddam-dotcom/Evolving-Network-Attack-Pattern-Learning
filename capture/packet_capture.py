@@ -33,6 +33,7 @@ from rules.sql_detector import detect_sql
 from utils.logger import write_log
 
 from incidents.incident_manager import create_incident
+from correlation.attack_correlator import attack_correlator
 
 from services.socket_service import (
     emit_security_event,
@@ -1710,18 +1711,38 @@ def process_packet(
         # ====================================================
         # ONLINE LEARNING
         # ====================================================
+        #
+        # IMPORTANT:
+        # "attack" is the final detector decision. It is NOT
+        # independently verified ground truth.
+        #
+        # Do not train the online model from its own prediction.
+        # Trusted labels from controlled simulations/evaluation
+        # will be supplied separately.
+        # ====================================================
 
-        try:
+        ground_truth_label = None
 
-            bot.learn(
-                features,
-                attack
-            )
+        if ground_truth_label is not None:
 
-        except Exception as error:
+            try:
+
+                bot.learn(
+                    features,
+                    ground_truth_label
+                )
+
+            except Exception as error:
+
+                print(
+                    f"⚠️ Learning update failed: {error}"
+                )
+
+        else:
 
             print(
-                f"⚠️ Learning update failed: {error}"
+                "ℹ️ Online learning skipped: "
+                "no verified ground-truth label"
             )
 
 
@@ -2324,6 +2345,97 @@ def process_packet(
 
 
         # ====================================================
+        # ATTACK CORRELATION
+        # ====================================================
+
+        correlation_result = {
+            "correlated": False,
+            "multi_stage": False,
+            "correlation_id": None,
+            "source_ip": src_ip,
+            "event_count": 0,
+            "distinct_attack_count": 0,
+            "distinct_stage_count": 0,
+            "related_attack_types": [],
+            "attack_stages": [],
+            "first_seen": None,
+            "last_seen": None,
+            "related_incident_ids": [],
+            "attack_chain": []
+        }
+
+
+        try:
+
+            correlation_result = (
+                attack_correlator.correlate(
+                    security_event
+                )
+            )
+
+            security_event["correlation"] = (
+                correlation_result
+            )
+
+
+            if correlation_result.get(
+                "correlated",
+                False
+            ):
+
+                print(
+                    "\n🔗 ATTACK CORRELATION DETECTED"
+                )
+
+                print(
+                    "   Correlation ID   : "
+                    f"{correlation_result.get('correlation_id')}"
+                )
+
+                print(
+                    "   Source IP        : "
+                    f"{correlation_result.get('source_ip')}"
+                )
+
+                print(
+                    "   Event Count      : "
+                    f"{correlation_result.get('event_count')}"
+                )
+
+                print(
+                    "   Attack Types     : "
+                    f"{correlation_result.get('related_attack_types')}"
+                )
+
+                print(
+                    "   Attack Stages    : "
+                    f"{correlation_result.get('attack_stages')}"
+                )
+
+                print(
+                    "   Multi-stage      : "
+                    f"{correlation_result.get('multi_stage')}"
+                )
+
+            else:
+
+                print(
+                    "ℹ️ No attack correlation yet"
+                )
+
+
+        except Exception as error:
+
+            print(
+                f"⚠️ Attack correlation failed: {error}"
+            )
+
+            security_event["correlation"] = (
+                correlation_result
+            )
+
+
+        # ====================================================
         # INCIDENT MANAGEMENT
         # ====================================================
 
@@ -2362,8 +2474,44 @@ def process_packet(
 
 
         # ====================================================
+        # UPDATE CORRELATION WITH INCIDENT ID
+        # ====================================================
+
+        if incident_id:
+
+            try:
+
+                correlation_data = (
+                    security_event.get(
+                        "correlation"
+                    )
+                )
+
+                if isinstance(
+                    correlation_data,
+                    dict
+                ):
+
+                    correlation_data[
+                        "current_incident_id"
+                    ] = incident_id
+
+                    security_event[
+                        "correlation"
+                    ] = correlation_data
+
+            except Exception as error:
+
+                print(
+                    "⚠️ Correlation incident "
+                    f"link failed: {error}"
+                )
+
+
+        # ====================================================
         # SEND SECURITY EVENT
         # ====================================================
+
 
         try:
 

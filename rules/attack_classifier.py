@@ -394,12 +394,32 @@ def classify_attack(info, features):
         print(f"⚠️ DDoS detector error: {error}")
         ddos_rule = False
 
-    if ddos_rule and ddos_score >= 4:
-        print("🚨 ATTACK CLASSIFIER: DDoS")
+    # --------------------------------------------------------
+    # EXPLICIT DDOS DETECTOR
+    #
+    # The rule detector is authoritative for the minimum
+    # DDoS thresholds:
+    #
+    #   PPS > 150
+    #   OR packet_count > 500
+    #
+    # Behavioural score is retained as supporting evidence.
+    # --------------------------------------------------------
+
+    if ddos_rule:
+        print(
+            f"🚨 ATTACK CLASSIFIER: DDoS "
+            f"(rule=True, score={ddos_score})"
+        )
         return "DDoS"
 
+    # Strong behavioural evidence can also identify DDoS
+    # even when the explicit rule does not fire.
     if ddos_score >= 7:
-        print("🚨 ATTACK CLASSIFIER: DDoS")
+        print(
+            f"🚨 ATTACK CLASSIFIER: DDoS "
+            f"(behavioural score={ddos_score})"
+        )
         return "DDoS"
 
     # ========================================================

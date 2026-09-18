@@ -128,9 +128,13 @@ def _new_flow():
 
         "fwd_min_packet_size": None,
         "fwd_max_packet_size": None,
+        "fwd_sum_packet_size": 0,
+        "fwd_sum_packet_size_squared": 0,
 
         "bwd_min_packet_size": None,
         "bwd_max_packet_size": None,
+        "bwd_sum_packet_size": 0,
+        "bwd_sum_packet_size_squared": 0,
 
         # ----------------------------------------------------
         # RUNNING IAT STATISTICS
@@ -138,8 +142,21 @@ def _new_flow():
 
         "iat_count": 0,
         "iat_sum": 0.0,
+        "iat_sum_squared": 0.0,
         "iat_min": None,
         "iat_max": None,
+
+        "fwd_iat_count": 0,
+        "fwd_iat_sum": 0.0,
+        "fwd_iat_sum_squared": 0.0,
+        "fwd_iat_min": None,
+        "fwd_iat_max": None,
+
+        "bwd_iat_count": 0,
+        "bwd_iat_sum": 0.0,
+        "bwd_iat_sum_squared": 0.0,
+        "bwd_iat_min": None,
+        "bwd_iat_max": None,
 
         # ----------------------------------------------------
         # TCP FLAGS
@@ -566,11 +583,18 @@ def _update_direction_statistics(
     packet_size
 ):
 
+    # ========================================================
+    # FORWARD
+    # ========================================================
+
     if direction == "fwd":
 
+        # ----------------------------------------------------
+        # Packet size min/max
+        # ----------------------------------------------------
+
         if (
-            flow["fwd_min_packet_size"]
-            is None
+            flow["fwd_min_packet_size"] is None
             or packet_size <
             flow["fwd_min_packet_size"]
         ):
@@ -579,9 +603,9 @@ def _update_direction_statistics(
                 "fwd_min_packet_size"
             ] = packet_size
 
+
         if (
-            flow["fwd_max_packet_size"]
-            is None
+            flow["fwd_max_packet_size"] is None
             or packet_size >
             flow["fwd_max_packet_size"]
         ):
@@ -590,11 +614,32 @@ def _update_direction_statistics(
                 "fwd_max_packet_size"
             ] = packet_size
 
+
+        # ----------------------------------------------------
+        # Packet size sum / squared sum
+        # ----------------------------------------------------
+
+        flow[
+            "fwd_sum_packet_size"
+        ] += packet_size
+
+        flow[
+            "fwd_sum_packet_size_squared"
+        ] += packet_size * packet_size
+
+
+    # ========================================================
+    # BACKWARD
+    # ========================================================
+
     else:
 
+        # ----------------------------------------------------
+        # Packet size min/max
+        # ----------------------------------------------------
+
         if (
-            flow["bwd_min_packet_size"]
-            is None
+            flow["bwd_min_packet_size"] is None
             or packet_size <
             flow["bwd_min_packet_size"]
         ):
@@ -603,9 +648,9 @@ def _update_direction_statistics(
                 "bwd_min_packet_size"
             ] = packet_size
 
+
         if (
-            flow["bwd_max_packet_size"]
-            is None
+            flow["bwd_max_packet_size"] is None
             or packet_size >
             flow["bwd_max_packet_size"]
         ):
@@ -615,15 +660,28 @@ def _update_direction_statistics(
             ] = packet_size
 
 
-# ============================================================
-# INTER-ARRIVAL TIME
-# ============================================================
+        # ----------------------------------------------------
+        # Packet size sum / squared sum
+        # ----------------------------------------------------
 
-def _update_iat(flow, now):
+        flow[
+            "bwd_sum_packet_size"
+        ] += packet_size
+
+        flow[
+            "bwd_sum_packet_size_squared"
+        ] += packet_size * packet_size
+
+
+def _update_iat(
+    flow,
+    now
+):
 
     previous = flow.get(
         "_last_packet_time"
     )
+
 
     if previous is not None:
 
@@ -631,28 +689,136 @@ def _update_iat(flow, now):
             now - previous
         ).total_seconds()
 
+
         if iat >= 0:
 
-            flow["iat_count"] += 1
+            # =================================================
+            # GENERAL FLOW IAT
+            # =================================================
 
-            flow["iat_sum"] += iat
+            flow[
+                "iat_count"
+            ] += 1
+
+            flow[
+                "iat_sum"
+            ] += iat
+
+            flow[
+                "iat_sum_squared"
+            ] += iat * iat
+
 
             if (
                 flow["iat_min"] is None
                 or iat < flow["iat_min"]
             ):
 
-                flow["iat_min"] = iat
+                flow[
+                    "iat_min"
+                ] = iat
+
 
             if (
                 flow["iat_max"] is None
                 or iat > flow["iat_max"]
             ):
 
-                flow["iat_max"] = iat
+                flow[
+                    "iat_max"
+                ] = iat
 
-    flow["_last_packet_time"] = now
 
+            # =================================================
+            # DIRECTION-SPECIFIC IAT
+            # =================================================
+
+            direction = flow.get(
+                "_last_direction"
+            )
+
+
+            if direction == "fwd":
+
+                flow[
+                    "fwd_iat_count"
+                ] += 1
+
+                flow[
+                    "fwd_iat_sum"
+                ] += iat
+
+                flow[
+                    "fwd_iat_sum_squared"
+                ] += iat * iat
+
+
+                if (
+                    flow["fwd_iat_min"]
+                    is None
+                    or iat <
+                    flow["fwd_iat_min"]
+                ):
+
+                    flow[
+                        "fwd_iat_min"
+                    ] = iat
+
+
+                if (
+                    flow["fwd_iat_max"]
+                    is None
+                    or iat >
+                    flow["fwd_iat_max"]
+                ):
+
+                    flow[
+                        "fwd_iat_max"
+                    ] = iat
+
+
+            elif direction == "bwd":
+
+                flow[
+                    "bwd_iat_count"
+                ] += 1
+
+                flow[
+                    "bwd_iat_sum"
+                ] += iat
+
+                flow[
+                    "bwd_iat_sum_squared"
+                ] += iat * iat
+
+
+                if (
+                    flow["bwd_iat_min"]
+                    is None
+                    or iat <
+                    flow["bwd_iat_min"]
+                ):
+
+                    flow[
+                        "bwd_iat_min"
+                    ] = iat
+
+
+                if (
+                    flow["bwd_iat_max"]
+                    is None
+                    or iat >
+                    flow["bwd_iat_max"]
+                ):
+
+                    flow[
+                        "bwd_iat_max"
+                    ] = iat
+
+
+    flow[
+        "_last_packet_time"
+    ] = now
 
 # ============================================================
 # UPDATE FLOW
@@ -878,28 +1044,119 @@ def update_flow(packet_info):
 
         if "U" in flags:
             flow["urg_count"] += 1
+                # ----------------------------------------------------
+        # SOURCE-WIDE SCAN METRICS
+        #
+        # These values represent the accumulated behavior of
+        # the source IP across its scan window.
+        #
+        # Keep these separate from the flow-local metrics below.
+        # ----------------------------------------------------
+
+        flow[
+            "source_scan_unique_ports"
+        ] = int(
+            scan_behavior.get(
+                "unique_ports",
+                0
+            )
+        )
+
+        flow[
+            "source_scan_attempts"
+        ] = int(
+            scan_behavior.get(
+                "attempts",
+                0
+            )
+        )
+
+        flow[
+            "source_scan_syn_count"
+        ] = int(
+            scan_behavior.get(
+                "syn_count",
+                0
+            )
+        )
 
         # ----------------------------------------------------
-        # SOURCE SCAN METRICS
+        # FLOW-LOCAL SCAN METRICS
+        #
+        # IMPORTANT:
+        # scan_behavior contains SOURCE-level statistics.
+        # Do NOT copy those accumulated source counters into
+        # every flow.
+        #
+        # Only the current TCP SYN flow receives scan evidence.
+        # This prevents an unrelated HTTPS connection from
+        # inheriting an earlier port scan.
         # ----------------------------------------------------
 
-        flow[
-            "scan_unique_ports"
-        ] = scan_behavior[
-            "unique_ports"
-        ]
+        current_is_tcp = (
+            str(
+                packet_info.get(
+                    "transport",
+                    ""
+                )
+                or ""
+            ).upper()
+            == "TCP"
+        )
 
-        flow[
-            "scan_attempts"
-        ] = scan_behavior[
-            "attempts"
-        ]
+        current_flags = packet_info.get(
+            "flags",
+            []
+        )
 
-        flow[
-            "scan_syn_count"
-        ] = scan_behavior[
-            "syn_count"
-        ]
+        if not isinstance(
+            current_flags,
+            (list, tuple, set)
+        ):
+            current_flags = []
+
+        current_flags = set(
+            str(flag).upper()
+            for flag in current_flags
+        )
+
+        current_is_syn = (
+            current_is_tcp
+            and "S" in current_flags
+            and "A" not in current_flags
+        )
+
+        # ----------------------------------------------------
+        # Only SYN packets contribute local scan evidence.
+        # ----------------------------------------------------
+
+        if current_is_syn:
+
+            flow[
+                "scan_unique_ports"
+            ] = 1
+
+            flow[
+                "scan_attempts"
+            ] = 1
+
+            flow[
+                "scan_syn_count"
+            ] = 1
+
+        else:
+
+            flow[
+                "scan_unique_ports"
+            ] = 0
+
+            flow[
+                "scan_attempts"
+            ] = 0
+
+            flow[
+                "scan_syn_count"
+            ] = 0
 
         # ----------------------------------------------------
         # TOKEN STATUS

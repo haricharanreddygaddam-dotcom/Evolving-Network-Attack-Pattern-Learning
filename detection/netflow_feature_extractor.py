@@ -113,6 +113,28 @@ class NetFlowFeatureExtractor:
 
 
         # ====================================================
+        # CICIDS-2017 TIME UNIT
+        # ====================================================
+        #
+        # FlowManager stores time internally in seconds.
+        # CICIDS-2017 duration/IAT/active/idle features use
+        # microseconds.
+        #
+        # Convert only at the ML feature boundary.
+        # ====================================================
+
+        TIME_SCALE = 1_000_000.0
+
+        # Keep duration in seconds for rate calculations.
+        # CICIDS temporal fields are converted separately
+        # at the ML feature boundary.
+        duration_seconds = duration
+        duration_microseconds = (
+            duration_seconds * TIME_SCALE
+        )
+
+
+        # ====================================================
         # BASIC FLOW COUNTERS
         # ====================================================
 
@@ -201,6 +223,197 @@ class NetFlowFeatureExtractor:
                 "max_packet_size",
                 0
             )
+        )
+                # ====================================================
+        # PACKET LENGTH STATISTICS
+        # ====================================================
+
+        sum_packet_size = _safe_value(
+            flow.get(
+                "sum_packet_size",
+                total_bytes
+            )
+        )
+
+        sum_packet_size_squared = _safe_value(
+            flow.get(
+                "sum_packet_size_squared",
+                0
+            )
+        )
+
+        # ----------------------------------------------------
+        # Aggregate packet-length statistics
+        #
+        # Normal live/real flows use the calculated values.
+        # Synthetic simulation profiles may optionally provide
+        # independently verified CICIDS reference statistics.
+        # ----------------------------------------------------
+
+        reference_packet_length_mean = flow.get(
+            "reference_packet_length_mean"
+        )
+
+        reference_packet_length_std = flow.get(
+            "reference_packet_length_std"
+        )
+
+        reference_packet_length_variance = flow.get(
+            "reference_packet_length_variance"
+        )
+
+        if (
+            reference_packet_length_mean is not None
+            and reference_packet_length_std is not None
+            and reference_packet_length_variance is not None
+        ):
+
+            packet_length_mean = _safe_value(
+                reference_packet_length_mean
+            )
+
+            packet_length_std = _safe_value(
+                reference_packet_length_std
+            )
+
+            packet_length_variance = _safe_value(
+                reference_packet_length_variance
+            )
+
+        else:
+
+            packet_length_mean = _safe_divide(
+                sum_packet_size,
+                packet_count
+            )
+
+            packet_length_variance = _safe_divide(
+                sum_packet_size_squared,
+                packet_count
+            ) - (
+                packet_length_mean
+                * packet_length_mean
+            )
+
+            if packet_length_variance < 0:
+                packet_length_variance = 0.0
+
+            packet_length_std = (
+                packet_length_variance ** 0.5
+            )
+
+
+        # ====================================================
+        # FORWARD PACKET LENGTH STATISTICS
+        # ====================================================
+
+        fwd_sum_packet_size = _safe_value(
+            flow.get(
+                "fwd_sum_packet_size",
+                fwd_bytes
+            )
+        )
+
+        fwd_sum_packet_size_squared = _safe_value(
+            flow.get(
+                "fwd_sum_packet_size_squared",
+                0
+            )
+        )
+
+        fwd_min_packet_size = _safe_value(
+            flow.get(
+                "fwd_min_packet_size",
+                0
+            )
+        )
+
+        fwd_max_packet_size = _safe_value(
+            flow.get(
+                "fwd_max_packet_size",
+                0
+            )
+        )
+
+        fwd_packet_length_mean = _safe_divide(
+            fwd_sum_packet_size,
+            fwd_packet_count
+        )
+
+        fwd_packet_length_variance = (
+            _safe_divide(
+                fwd_sum_packet_size_squared,
+                fwd_packet_count
+            )
+            -
+            (
+                fwd_packet_length_mean
+                * fwd_packet_length_mean
+            )
+        )
+
+        if fwd_packet_length_variance < 0:
+            fwd_packet_length_variance = 0.0
+
+        fwd_packet_length_std = (
+            fwd_packet_length_variance ** 0.5
+        )
+
+
+        # ====================================================
+        # BACKWARD PACKET LENGTH STATISTICS
+        # ====================================================
+
+        bwd_sum_packet_size = _safe_value(
+            flow.get(
+                "bwd_sum_packet_size",
+                bwd_bytes
+            )
+        )
+
+        bwd_sum_packet_size_squared = _safe_value(
+            flow.get(
+                "bwd_sum_packet_size_squared",
+                0
+            )
+        )
+
+        bwd_min_packet_size = _safe_value(
+            flow.get(
+                "bwd_min_packet_size",
+                0
+            )
+        )
+
+        bwd_max_packet_size = _safe_value(
+            flow.get(
+                "bwd_max_packet_size",
+                0
+            )
+        )
+
+        bwd_packet_length_mean = _safe_divide(
+            bwd_sum_packet_size,
+            bwd_packet_count
+        )
+
+        bwd_packet_length_variance = (
+            _safe_divide(
+                bwd_sum_packet_size_squared,
+                bwd_packet_count
+            )
+            -
+            (
+                bwd_packet_length_mean
+                * bwd_packet_length_mean
+            )
+        )
+
+        if bwd_packet_length_variance < 0:
+            bwd_packet_length_variance = 0.0
+
+        bwd_packet_length_std = (
+            bwd_packet_length_variance ** 0.5
         )
 
 
@@ -358,6 +571,604 @@ class NetFlowFeatureExtractor:
             )
         )
 
+        # Convert raw flow IAT values from seconds
+        # to CICIDS-2017 microseconds.
+        avg_iat *= TIME_SCALE
+        min_iat *= TIME_SCALE
+        max_iat *= TIME_SCALE
+
+        # The stored squared sum is in seconds².
+        # Convert it to microseconds² before calculating
+        # variance.
+        iat_sum_squared = (
+            _safe_value(
+                flow.get(
+                    "iat_sum_squared",
+                    0
+                )
+            )
+            * TIME_SCALE
+            * TIME_SCALE
+        )
+
+        # ====================================================
+        # FLOW IAT STATISTICS
+        # ====================================================
+
+        iat_variance = (
+            _safe_divide(
+                _safe_value(
+                    iat_sum_squared
+                ),
+                iat_count
+            )
+            -
+            (
+                avg_iat * avg_iat
+            )
+        )
+
+        if iat_variance < 0:
+            iat_variance = 0.0
+
+        iat_std = (
+            iat_variance ** 0.5
+        )
+
+
+        # ====================================================
+        # FORWARD IAT STATISTICS
+        # ====================================================
+
+        fwd_iat_count = int(
+            _safe_value(
+                flow.get(
+                    "fwd_iat_count",
+                    0
+                )
+            )
+        )
+
+        fwd_iat_sum = _safe_value(
+            flow.get(
+                "fwd_iat_sum",
+                0
+            )
+        )
+
+        fwd_iat_sum_squared = _safe_value(
+            flow.get(
+                "fwd_iat_sum_squared",
+                0
+            )
+        )
+
+        fwd_iat_min = _safe_value(
+            flow.get(
+                "fwd_iat_min",
+                0
+            )
+        )
+
+        fwd_iat_max = _safe_value(
+            flow.get(
+                "fwd_iat_max",
+                0
+            )
+        )
+
+        # Convert forward IAT values to microseconds.
+        fwd_iat_sum *= TIME_SCALE
+        fwd_iat_min *= TIME_SCALE
+        fwd_iat_max *= TIME_SCALE
+
+        fwd_iat_sum_squared *= (
+            TIME_SCALE
+            * TIME_SCALE
+        )
+
+        fwd_iat_total = fwd_iat_sum
+
+        fwd_iat_mean = _safe_divide(
+            fwd_iat_sum,
+            fwd_iat_count
+        )
+
+        fwd_iat_variance = (
+            _safe_divide(
+                fwd_iat_sum_squared,
+                fwd_iat_count
+            )
+            -
+            (
+                fwd_iat_mean
+                * fwd_iat_mean
+            )
+        )
+
+        if fwd_iat_variance < 0:
+            fwd_iat_variance = 0.0
+
+        fwd_iat_std = (
+            fwd_iat_variance ** 0.5
+        )
+
+
+        # ====================================================
+        # BACKWARD IAT STATISTICS
+        # ====================================================
+
+        bwd_iat_count = int(
+            _safe_value(
+                flow.get(
+                    "bwd_iat_count",
+                    0
+                )
+            )
+        )
+
+        bwd_iat_sum = _safe_value(
+            flow.get(
+                "bwd_iat_sum",
+                0
+            )
+        )
+
+        bwd_iat_sum_squared = _safe_value(
+            flow.get(
+                "bwd_iat_sum_squared",
+                0
+            )
+        )
+
+        bwd_iat_min = _safe_value(
+            flow.get(
+                "bwd_iat_min",
+                0
+            )
+        )
+
+        bwd_iat_max = _safe_value(
+            flow.get(
+                "bwd_iat_max",
+                0
+            )
+        )
+
+        # Convert backward IAT values to microseconds.
+        bwd_iat_sum *= TIME_SCALE
+        bwd_iat_min *= TIME_SCALE
+        bwd_iat_max *= TIME_SCALE
+
+        bwd_iat_sum_squared *= (
+            TIME_SCALE
+            * TIME_SCALE
+        )
+
+        bwd_iat_total = bwd_iat_sum
+
+        bwd_iat_mean = _safe_divide(
+            bwd_iat_sum,
+            bwd_iat_count
+        )
+
+        bwd_iat_variance = (
+            _safe_divide(
+                bwd_iat_sum_squared,
+                bwd_iat_count
+            )
+            -
+            (
+                bwd_iat_mean
+                * bwd_iat_mean
+            )
+        )
+
+        if bwd_iat_variance < 0:
+            bwd_iat_variance = 0.0
+
+        bwd_iat_std = (
+            bwd_iat_variance ** 0.5
+        )
+
+
+
+        # ====================================================
+        # ACTIVE / IDLE STATISTICS
+        # ====================================================
+
+        active_count = int(
+            _safe_value(
+                flow.get(
+                    "active_count",
+                    0
+                )
+            )
+        )
+
+        active_sum = _safe_value(
+            flow.get(
+                "active_sum",
+                0
+            )
+        )
+
+        active_sum_squared = _safe_value(
+            flow.get(
+                "active_sum_squared",
+                0
+            )
+        )
+
+        active_min = flow.get(
+            "active_min"
+        )
+
+        active_max = flow.get(
+            "active_max"
+        )
+
+        idle_count = int(
+            _safe_value(
+                flow.get(
+                    "idle_count",
+                    0
+                )
+            )
+        )
+
+        idle_sum = _safe_value(
+            flow.get(
+                "idle_sum",
+                0
+            )
+        )
+
+        idle_sum_squared = _safe_value(
+            flow.get(
+                "idle_sum_squared",
+                0
+            )
+        )
+
+        idle_min = flow.get(
+            "idle_min"
+        )
+
+        idle_max = flow.get(
+            "idle_max"
+        )
+
+        # ====================================================
+        # CONVERT STORED ACTIVE / IDLE TIME TO MICROSECONDS
+        # ====================================================
+
+        active_sum *= TIME_SCALE
+        active_sum_squared *= (
+            TIME_SCALE
+            * TIME_SCALE
+        )
+
+        if active_min is not None:
+            active_min = (
+                float(active_min)
+                * TIME_SCALE
+            )
+
+        if active_max is not None:
+            active_max = (
+                float(active_max)
+                * TIME_SCALE
+            )
+
+        idle_sum *= TIME_SCALE
+        idle_sum_squared *= (
+            TIME_SCALE
+            * TIME_SCALE
+        )
+
+        if idle_min is not None:
+            idle_min = (
+                float(idle_min)
+                * TIME_SCALE
+            )
+
+        if idle_max is not None:
+            idle_max = (
+                float(idle_max)
+                * TIME_SCALE
+            )
+
+        # ----------------------------------------------------
+        # Include the currently open active period.
+        # Do not modify flow state while extracting features.
+        # ----------------------------------------------------
+
+        current_active_duration = 0.0
+
+        active_start = flow.get(
+            "_active_start"
+        )
+
+        current_last_activity = flow.get(
+            "_last_activity_time"
+        )
+
+        if (
+            active_start is not None
+            and current_last_activity is not None
+        ):
+
+            try:
+
+                current_active_duration = (
+                    current_last_activity
+                    -
+                    active_start
+                ).total_seconds()
+
+            except (
+                TypeError,
+                ValueError,
+                AttributeError
+            ):
+
+                current_active_duration = 0.0
+
+        if current_active_duration < 0:
+            current_active_duration = 0.0
+
+        # Convert the currently open active period to
+        # microseconds before combining with stored values.
+        current_active_duration *= TIME_SCALE
+
+        effective_active_count = active_count
+        effective_active_sum = active_sum
+        effective_active_sum_squared = active_sum_squared
+
+        if current_active_duration > 0:
+
+            effective_active_count += 1
+
+            effective_active_sum += (
+                current_active_duration
+            )
+
+            effective_active_sum_squared += (
+                current_active_duration
+                *
+                current_active_duration
+            )
+
+            if (
+                active_min is None
+                or current_active_duration < active_min
+            ):
+
+                active_min = current_active_duration
+
+            if (
+                active_max is None
+                or current_active_duration > active_max
+            ):
+
+                active_max = current_active_duration
+
+        active_mean = _safe_divide(
+            effective_active_sum,
+            effective_active_count
+        )
+
+        active_variance = (
+            _safe_divide(
+                effective_active_sum_squared,
+                effective_active_count
+            )
+            -
+            (
+                active_mean
+                *
+                active_mean
+            )
+        )
+
+        if active_variance < 0:
+            active_variance = 0.0
+
+        active_std = (
+            active_variance ** 0.5
+        )
+
+        active_min_value = _safe_value(
+            active_min,
+            0
+        )
+
+        active_max_value = _safe_value(
+            active_max,
+            0
+        )
+
+        idle_mean = _safe_divide(
+            idle_sum,
+            idle_count
+        )
+
+        idle_variance = (
+            _safe_divide(
+                idle_sum_squared,
+                idle_count
+            )
+            -
+            (
+                idle_mean
+                *
+                idle_mean
+            )
+        )
+
+        if idle_variance < 0:
+            idle_variance = 0.0
+
+        idle_std = (
+            idle_variance ** 0.5
+        )
+
+        idle_min_value = _safe_value(
+            idle_min,
+            0
+        )
+
+        idle_max_value = _safe_value(
+            idle_max,
+            0
+        )
+
+
+        # ====================================================
+        # TCP / HEADER FEATURES
+        # ====================================================
+
+        destination_port = int(
+            _safe_value(
+                flow.get(
+                    "destination_port",
+                    flow.get("dst_port", 0)
+                )
+            )
+        )
+
+        fwd_header_length = _safe_value(
+            flow.get(
+                "fwd_header_length",
+                0
+            )
+        )
+
+        bwd_header_length = _safe_value(
+            flow.get(
+                "bwd_header_length",
+                0
+            )
+        )
+
+        fwd_psh_flags = int(
+            _safe_value(
+                flow.get(
+                    "fwd_psh_flags",
+                    0
+                )
+            )
+        )
+
+        bwd_psh_flags = int(
+            _safe_value(
+                flow.get(
+                    "bwd_psh_flags",
+                    0
+                )
+            )
+        )
+
+        fwd_urg_flags = int(
+            _safe_value(
+                flow.get(
+                    "fwd_urg_flags",
+                    0
+                )
+            )
+        )
+
+        bwd_urg_flags = int(
+            _safe_value(
+                flow.get(
+                    "bwd_urg_flags",
+                    0
+                )
+            )
+        )
+
+        cwe_flag_count = int(
+            _safe_value(
+                flow.get(
+                    "cwe_flag_count",
+                    0
+                )
+            )
+        )
+
+        ece_flag_count = int(
+            _safe_value(
+                flow.get(
+                    "ece_flag_count",
+                    0
+                )
+            )
+        )
+
+        init_win_bytes_forward = _safe_value(
+            flow.get(
+                "init_win_bytes_forward",
+                0
+            )
+        )
+
+        init_win_bytes_backward = _safe_value(
+            flow.get(
+                "init_win_bytes_backward",
+                0
+            )
+        )
+
+        fwd_data_packet_count = int(
+            _safe_value(
+                flow.get(
+                    "fwd_data_packet_count",
+                    0
+                )
+            )
+        )
+
+        min_seg_size_forward = _safe_value(
+            flow.get(
+                "min_seg_size_forward",
+                0
+            )
+        )
+
+        fwd_packets_per_second = _safe_divide(
+            fwd_packet_count,
+            duration
+        )
+
+        bwd_packets_per_second = _safe_divide(
+            bwd_packet_count,
+            duration
+        )
+
+        reference_down_up_ratio = flow.get(
+            "reference_down_up_ratio"
+        )
+
+        if reference_down_up_ratio is not None:
+            down_up_ratio = _safe_value(
+                reference_down_up_ratio
+            )
+        else:
+            down_up_ratio = _safe_divide(
+                bwd_packet_count,
+                fwd_packet_count
+            )
+
+        avg_fwd_segment_size = _safe_divide(
+            fwd_bytes,
+            fwd_packet_count
+        )
+
+        avg_bwd_segment_size = _safe_divide(
+            bwd_bytes,
+            bwd_packet_count
+        )
 
         # ====================================================
         # SCAN FEATURES
@@ -526,7 +1337,11 @@ class NetFlowFeatureExtractor:
             # ----------------------------------------------
 
             "Flow Duration":
-                duration,
+                duration_microseconds,
+
+            "Destination Port":
+                destination_port,
+
 
             "Total Fwd Packets":
                 fwd_packet_count,
@@ -540,6 +1355,21 @@ class NetFlowFeatureExtractor:
             "Total Length of Bwd Packets":
                 bwd_bytes,
 
+            # CICIDS-2017 subflow features.
+            # For the live flow, the accumulated flow totals are used
+            # as the current subflow approximation.
+            "Subflow Fwd Packets":
+                fwd_packet_count,
+
+            "Subflow Fwd Bytes":
+                fwd_bytes,
+
+            "Subflow Bwd Packets":
+                bwd_packet_count,
+
+            "Subflow Bwd Bytes":
+                bwd_bytes,
+
 
             # ----------------------------------------------
             # PACKET SIZE
@@ -547,6 +1377,26 @@ class NetFlowFeatureExtractor:
 
             "Average Packet Size":
                 avg_packet_size,
+
+            # CICIDS-2017 bulk features
+            # The training datasets contain zero values for these fields.
+            "Fwd Avg Bytes/Bulk":
+                0.0,
+
+            "Fwd Avg Packets/Bulk":
+                0.0,
+
+            "Fwd Avg Bulk Rate":
+                0.0,
+
+            "Bwd Avg Bytes/Bulk":
+                0.0,
+
+            "Bwd Avg Packets/Bulk":
+                0.0,
+
+            "Bwd Avg Bulk Rate":
+                0.0,
 
             "Min Packet Length":
                 min_packet_size,
@@ -559,6 +1409,38 @@ class NetFlowFeatureExtractor:
 
             "Avg Bwd Packet Size":
                 avg_bwd_packet_size,
+                        "Packet Length Mean":
+                packet_length_mean,
+
+            "Packet Length Std":
+                packet_length_std,
+
+            "Packet Length Variance":
+                packet_length_variance,
+
+            "Fwd Packet Length Max":
+                fwd_max_packet_size,
+
+            "Fwd Packet Length Min":
+                fwd_min_packet_size,
+
+            "Fwd Packet Length Mean":
+                fwd_packet_length_mean,
+
+            "Fwd Packet Length Std":
+                fwd_packet_length_std,
+
+            "Bwd Packet Length Max":
+                bwd_max_packet_size,
+
+            "Bwd Packet Length Min":
+                bwd_min_packet_size,
+
+            "Bwd Packet Length Mean":
+                bwd_packet_length_mean,
+
+            "Bwd Packet Length Std":
+                bwd_packet_length_std,
 
 
             # ----------------------------------------------
@@ -570,6 +1452,43 @@ class NetFlowFeatureExtractor:
 
             "Flow Bytes/s":
                 bytes_per_second,
+
+            "Fwd Packets/s":
+                fwd_packets_per_second,
+
+            "Bwd Packets/s":
+                bwd_packets_per_second,
+
+            "Down/Up Ratio":
+                down_up_ratio,
+
+            "Fwd Header Length":
+                fwd_header_length,
+
+            "Fwd Header Length.1":
+                fwd_header_length,
+
+            "Bwd Header Length":
+                bwd_header_length,
+
+            "Init_Win_bytes_forward":
+                init_win_bytes_forward,
+
+            "Init_Win_bytes_backward":
+                init_win_bytes_backward,
+
+            "act_data_pkt_fwd":
+                fwd_data_packet_count,
+
+            "min_seg_size_forward":
+                min_seg_size_forward,
+
+            "Avg Fwd Segment Size":
+                avg_fwd_segment_size,
+
+            "Avg Bwd Segment Size":
+                avg_bwd_segment_size,
+
 
 
             # ----------------------------------------------
@@ -593,6 +1512,25 @@ class NetFlowFeatureExtractor:
 
             "URG Flag Count":
                 urg_count,
+
+            "Fwd PSH Flags":
+                fwd_psh_flags,
+
+            "Bwd PSH Flags":
+                bwd_psh_flags,
+
+            "Fwd URG Flags":
+                fwd_urg_flags,
+
+            "Bwd URG Flags":
+                bwd_urg_flags,
+
+            "CWE Flag Count":
+                cwe_flag_count,
+
+            "ECE Flag Count":
+                ece_flag_count,
+
 
 
             # ----------------------------------------------
@@ -627,6 +1565,76 @@ class NetFlowFeatureExtractor:
 
             "Max IAT":
                 max_iat,
+
+            "Flow IAT Mean":
+                avg_iat,
+
+            "Flow IAT Std":
+                iat_std,
+
+            "Flow IAT Max":
+                max_iat,
+
+            "Flow IAT Min":
+                min_iat,
+
+            "Fwd IAT Total":
+                fwd_iat_total,
+
+            "Fwd IAT Mean":
+                fwd_iat_mean,
+
+            "Fwd IAT Std":
+                fwd_iat_std,
+
+            "Fwd IAT Max":
+                fwd_iat_max,
+
+            "Fwd IAT Min":
+                fwd_iat_min,
+
+            "Bwd IAT Total":
+                bwd_iat_total,
+
+            "Bwd IAT Mean":
+                bwd_iat_mean,
+
+            "Bwd IAT Std":
+                bwd_iat_std,
+
+            "Bwd IAT Max":
+                bwd_iat_max,
+
+            "Bwd IAT Min":
+                bwd_iat_min,
+                        # ----------------------------------------------
+            # ACTIVE / IDLE
+            # ----------------------------------------------
+
+            "Active Mean":
+                active_mean,
+
+            "Active Std":
+                active_std,
+
+            "Active Max":
+                active_max_value,
+
+            "Active Min":
+                active_min_value,
+
+            "Idle Mean":
+                idle_mean,
+
+            "Idle Std":
+                idle_std,
+
+            "Idle Max":
+                idle_max_value,
+
+            "Idle Min":
+                idle_min_value,
+
 
 
             # ----------------------------------------------

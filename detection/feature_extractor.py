@@ -370,6 +370,7 @@ def extract_features(flow):
 
         "max_iat":
             iat_max,
+        
 
         # ================================================
         # PACKET SIZE

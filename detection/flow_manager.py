@@ -80,6 +80,30 @@ def _consume_token(
 
 
 # ============================================================
+# SAFE FLOAT HELPER
+# ============================================================
+
+def _safe_float(
+    value,
+    default=0.0
+):
+
+    try:
+
+        if value is None:
+            return default
+
+        return float(value)
+
+    except (
+        TypeError,
+        ValueError
+    ):
+
+        return default
+
+
+# ============================================================
 # FLOW STORAGE
 # ============================================================
 
@@ -96,6 +120,31 @@ def _new_flow():
         "src_port": None,
         "dst_port": None,
         "transport": None,
+                # ----------------------------------------------------
+        # PACKET / TCP METADATA
+        # ----------------------------------------------------
+
+        "destination_port": 0,
+
+        "fwd_header_length": 0,
+        "bwd_header_length": 0,
+
+        "init_win_bytes_forward": 0,
+        "init_win_bytes_backward": 0,
+
+        "min_seg_size_forward": 0,
+
+        "fwd_data_packet_count": 0,
+
+        # TCP flag subsets
+        "fwd_psh_flags": 0,
+        "bwd_psh_flags": 0,
+
+        "fwd_urg_flags": 0,
+        "bwd_urg_flags": 0,
+
+        "cwe_flag_count": 0,
+        "ece_flag_count": 0,
 
         # ----------------------------------------------------
         # TIME
@@ -203,7 +252,28 @@ def _new_flow():
         # ----------------------------------------------------
 
         "_last_packet_time": None,
-        "_last_direction": None
+        "_last_direction": None,
+
+        # ----------------------------------------------------
+        # ACTIVE / IDLE FLOW STATE
+        # ----------------------------------------------------
+
+        "_active_start": None,
+        "_last_activity_time": None,
+
+        "active_count": 0,
+        "active_sum": 0.0,
+        "active_sum_squared": 0.0,
+        "active_min": None,
+        "active_max": None,
+
+        "idle_count": 0,
+        "idle_sum": 0.0,
+        "idle_sum_squared": 0.0,
+        "idle_min": None,
+        "idle_max": None,
+
+        "_idle_threshold": 1.0
     }
 
 
@@ -821,6 +891,145 @@ def _update_iat(
     ] = now
 
 # ============================================================
+# ACTIVE / IDLE STATISTICS
+# ============================================================
+
+def _update_active_idle(
+    flow,
+    now
+):
+
+    previous = flow.get(
+        "_last_activity_time"
+    )
+
+    if previous is None:
+
+        flow[
+            "_active_start"
+        ] = now
+
+        flow[
+            "_last_activity_time"
+        ] = now
+
+        return
+
+    gap = (
+        now - previous
+    ).total_seconds()
+
+    if gap < 0:
+
+        gap = 0.0
+
+    threshold = _safe_float(
+        flow.get(
+            "_idle_threshold",
+            1.0
+        ),
+        1.0
+    )
+
+    # --------------------------------------------------------
+    # Idle boundary
+    # --------------------------------------------------------
+
+    if gap >= threshold:
+
+        active_start = flow.get(
+            "_active_start"
+        )
+
+        if active_start is not None:
+
+            active_duration = (
+                previous -
+                active_start
+            ).total_seconds()
+
+            if active_duration >= 0:
+
+                flow[
+                    "active_count"
+                ] += 1
+
+                flow[
+                    "active_sum"
+                ] += active_duration
+
+                flow[
+                    "active_sum_squared"
+                ] += (
+                    active_duration
+                    *
+                    active_duration
+                )
+
+                if (
+                    flow["active_min"] is None
+                    or active_duration <
+                    flow["active_min"]
+                ):
+
+                    flow[
+                        "active_min"
+                    ] = active_duration
+
+                if (
+                    flow["active_max"] is None
+                    or active_duration >
+                    flow["active_max"]
+                ):
+
+                    flow[
+                        "active_max"
+                    ] = active_duration
+
+        # ----------------------------------------------------
+        # Record idle period
+        # ----------------------------------------------------
+
+        flow[
+            "idle_count"
+        ] += 1
+
+        flow[
+            "idle_sum"
+        ] += gap
+
+        flow[
+            "idle_sum_squared"
+        ] += gap * gap
+
+        if (
+            flow["idle_min"] is None
+            or gap < flow["idle_min"]
+        ):
+
+            flow[
+                "idle_min"
+            ] = gap
+
+        if (
+            flow["idle_max"] is None
+            or gap > flow["idle_max"]
+        ):
+
+            flow[
+                "idle_max"
+            ] = gap
+
+        flow[
+            "_active_start"
+        ] = now
+
+    flow[
+        "_last_activity_time"
+    ] = now
+
+
+# ============================================================
 # UPDATE FLOW
 # ============================================================
 
@@ -880,7 +1089,148 @@ def update_flow(packet_info):
 
         flow = flows[key]
 
+        # ----------------------------------------------------
+        # PACKET METADATA
+        # ----------------------------------------------------
+
+        try:
+
+            destination_port = int(
+                packet_info.get(
+                    "dst_port",
+                    0
+                )
+                or 0
+            )
+
+        except (
+            TypeError,
+            ValueError
+        ):
+
+            destination_port = 0
+
+        flow["destination_port"] = (
+            destination_port
+        )
+
+        header_length = packet_info.get(
+            "transport_header_length",
+            0
+        )
+
+        try:
+
+            header_length = int(
+                header_length or 0
+            )
+
+        except (
+            TypeError,
+            ValueError
+        ):
+
+            header_length = 0
+
+        tcp_window = packet_info.get(
+            "tcp_window",
+            0
+        )
+
+        try:
+
+            tcp_window = int(
+                tcp_window or 0
+            )
+
+        except (
+            TypeError,
+            ValueError
+        ):
+
+            tcp_window = 0
+
+        tcp_segment_size = packet_info.get(
+            "tcp_segment_size",
+            0
+        )
+
+        try:
+
+            tcp_segment_size = int(
+                tcp_segment_size or 0
+            )
+
+        except (
+            TypeError,
+            ValueError
+        ):
+
+            tcp_segment_size = 0
+
+        # ----------------------------------------------------
+        # Store directional metadata
+        # ----------------------------------------------------
+
+        if direction == "fwd":
+
+            flow["fwd_header_length"] += (
+                header_length
+            )
+
+            if flow[
+                "init_win_bytes_forward"
+            ] == 0:
+
+                flow[
+                    "init_win_bytes_forward"
+                ] = tcp_window
+
+            if (
+                flow["min_seg_size_forward"] == 0
+                or (
+                    tcp_segment_size > 0
+                    and tcp_segment_size <
+                    flow["min_seg_size_forward"]
+                )
+            ):
+
+                if tcp_segment_size > 0:
+
+                    flow[
+                        "min_seg_size_forward"
+                    ] = tcp_segment_size
+
+            if tcp_segment_size > 0:
+
+                flow[
+                    "fwd_data_packet_count"
+                ] += 1
+
+        else:
+
+            flow["bwd_header_length"] += (
+                header_length
+            )
+
+            if flow[
+                "init_win_bytes_backward"
+            ] == 0:
+
+                flow[
+                    "init_win_bytes_backward"
+                ] = tcp_window
+
         now = datetime.now()
+
+        # ----------------------------------------------------
+        # ACTIVE / IDLE TIMING
+        # ----------------------------------------------------
+
+        _update_active_idle(
+            flow,
+            now
+        )
 
         # ----------------------------------------------------
         # Initialize flow
@@ -1026,6 +1376,19 @@ def update_flow(packet_info):
             "flags",
             []
         )
+        # Normalize flags
+
+        if not isinstance(
+            flags,
+            (list, tuple, set)
+        ):
+
+            flags = []
+
+        flags = set(
+            str(flag).upper()
+            for flag in flags
+        )
 
         if "S" in flags:
             flow["syn_count"] += 1
@@ -1040,10 +1403,28 @@ def update_flow(packet_info):
             flow["fin_count"] += 1
 
         if "P" in flags:
+
             flow["psh_count"] += 1
 
+            if direction == "fwd":
+                flow["fwd_psh_flags"] += 1
+            else:
+                flow["bwd_psh_flags"] += 1
+
         if "U" in flags:
+
             flow["urg_count"] += 1
+
+            if direction == "fwd":
+                flow["fwd_urg_flags"] += 1
+            else:
+                flow["bwd_urg_flags"] += 1
+
+        if "C" in flags:
+            flow["cwe_flag_count"] += 1
+
+        if "E" in flags:
+            flow["ece_flag_count"] += 1
                 # ----------------------------------------------------
         # SOURCE-WIDE SCAN METRICS
         #
